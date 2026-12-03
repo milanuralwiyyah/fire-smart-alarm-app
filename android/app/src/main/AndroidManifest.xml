@@ -39,6 +39,10 @@
             tools:replace="android:exported" />
 
         <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="fire_smart_alarm_warning" />
+
+        <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
 

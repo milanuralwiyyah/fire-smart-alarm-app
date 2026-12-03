@@ -1,3 +1,4 @@
+
 class Reading {
   final String deviceId;
   final double smoke;
@@ -5,6 +6,7 @@ class Reading {
   final double humidity;
   final String status;
   final DateTime timestamp;
+  final bool dhtValid;
 
   Reading({
     required this.deviceId,
@@ -13,5 +15,6 @@ class Reading {
     required this.humidity,
     required this.status,
     required this.timestamp,
+    required this.dhtValid,
   });
 }

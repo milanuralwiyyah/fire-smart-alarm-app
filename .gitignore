@@ -47,3 +47,18 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 android/app/google-services.json
+
+# Firebase local cache
+.firebase/
+
+# Android build artifacts
+/android/build/
+
+# Build logs
+build_log.txt
+
+# Cloud Functions (not used on Firebase Spark)
+functions/
+
+# Local dashboard backup
+/dashboard_lokal.dart

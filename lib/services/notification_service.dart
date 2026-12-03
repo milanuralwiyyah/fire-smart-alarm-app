@@ -10,11 +10,122 @@ class NotificationService {
   static final FlutterLocalNotificationsPlugin _localPlugin =
       FlutterLocalNotificationsPlugin();
 
-  static const String _dangerChannelId = 'fire_smart_alarm_danger';
-  static const String _warningChannelId = 'fire_smart_alarm_warning';
-  static const String _normalChannelId = 'fire_smart_alarm_normal';
+  // ==========================================
+  // FCM TOPIC
+  // ==========================================
 
-  static Future<void> initialize({String? webVapidKey}) async {
+  static const String fcmTopic = 'fire_smart_alarm_users';
+
+  // ==========================================
+  // NOTIFICATION CHANNEL ID
+  // ==========================================
+
+  static const String dangerChannelId =
+      'fire_smart_alarm_danger';
+
+  static const String warningChannelId =
+      'fire_smart_alarm_warning';
+
+  static const String normalChannelId =
+      'fire_smart_alarm_normal';
+
+  static const String offlineChannelId =
+      'fire_smart_alarm_offline';
+
+  static const String onlineChannelId =
+      'fire_smart_alarm_online';
+
+  // ==========================================
+  // ANDROID NOTIFICATION CHANNEL
+  // ==========================================
+
+  static const AndroidNotificationChannel _dangerChannel =
+      AndroidNotificationChannel(
+    dangerChannelId,
+    'Danger - Alarm Kebakaran',
+    description: 'Notifikasi kondisi bahaya kebakaran',
+    importance: Importance.max,
+    playSound: true,
+    sound: RawResourceAndroidNotificationSound('danger_alarm'),
+    enableVibration: true,
+  );
+
+  static const AndroidNotificationChannel _warningChannel =
+      AndroidNotificationChannel(
+    warningChannelId,
+    'Warning - Peringatan',
+    description: 'Notifikasi peringatan kondisi sensor',
+    importance: Importance.max,
+    playSound: true,
+    sound: RawResourceAndroidNotificationSound('warning_alarm'),
+    enableVibration: true,
+  );
+
+  static const AndroidNotificationChannel _normalChannel =
+      AndroidNotificationChannel(
+    normalChannelId,
+    'Normal - Informasi',
+    description: 'Informasi kondisi sensor normal',
+    importance: Importance.defaultImportance,
+    playSound: false,
+  );
+
+  static const AndroidNotificationChannel _offlineChannel =
+      AndroidNotificationChannel(
+    offlineChannelId,
+    'ESP32 Offline',
+    description: 'Notifikasi perangkat ESP32 terputus',
+    importance: Importance.max,
+    playSound: true,
+    sound: RawResourceAndroidNotificationSound('warning_alarm'),
+    enableVibration: true,
+  );
+
+  static const AndroidNotificationChannel _onlineChannel =
+      AndroidNotificationChannel(
+    onlineChannelId,
+    'ESP32 Online',
+    description: 'Notifikasi perangkat ESP32 kembali terhubung',
+    importance: Importance.defaultImportance,
+    playSound: false,
+  );
+
+  // ==========================================
+  // INITIALIZE LOCAL NOTIFICATIONS
+  // Digunakan juga oleh background handler
+  // ==========================================
+
+  static Future<void> initializeLocalNotifications() async {
+    const androidSettings =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
+
+    const initializationSettings = InitializationSettings(
+      android: androidSettings,
+    );
+
+    await _localPlugin.initialize(
+      settings: initializationSettings,
+    );
+
+    final androidPlugin = _localPlugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+
+    await androidPlugin?.createNotificationChannel(_dangerChannel);
+    await androidPlugin?.createNotificationChannel(_warningChannel);
+    await androidPlugin?.createNotificationChannel(_normalChannel);
+    await androidPlugin?.createNotificationChannel(_offlineChannel);
+    await androidPlugin?.createNotificationChannel(_onlineChannel);
+  }
+
+  // ==========================================
+  // INITIALIZE NOTIFICATION
+  // ==========================================
+
+  static Future<void> initialize({
+    String? webVapidKey,
+  }) async {
+    // Meminta izin notifikasi.
     final settings = await _messaging.requestPermission(
       alert: true,
       badge: true,
@@ -25,236 +136,318 @@ class NotificationService {
       'Status izin notifikasi: ${settings.authorizationStatus}',
     );
 
-    if (!kIsWeb) {
-      const androidSettings =
-          AndroidInitializationSettings('@mipmap/ic_launcher');
+    // Inisialisasi local notification.
+    await initializeLocalNotifications();
 
-      const initializationSettings = InitializationSettings(
-        android: androidSettings,
-      );
+    // Meminta izin notifikasi Android.
+    final androidPlugin = _localPlugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
 
-      await _localPlugin.initialize(
-        settings: initializationSettings,
-      );
+    await androidPlugin?.requestNotificationsPermission();
 
-      final androidPlugin = _localPlugin
-          .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>();
+    // Mengambil token FCM.
+    try {
+      String? token;
 
-      await androidPlugin?.requestNotificationsPermission();
-
-      // Channel Danger: suara alarm khusus.
-      await androidPlugin?.createNotificationChannel(
-        const AndroidNotificationChannel(
-          _dangerChannelId,
-          'Danger - Alarm Kebakaran',
-          description: 'Alarm untuk kondisi bahaya',
-          importance: Importance.max,
-          playSound: true,
-          sound: RawResourceAndroidNotificationSound('danger_alarm'),
-        ),
-      );
-
-      // Channel Warning: suara peringatan khusus.
-      await androidPlugin?.createNotificationChannel(
-        const AndroidNotificationChannel(
-          _warningChannelId,
-          'Warning - Peringatan',
-          description: 'Peringatan kondisi sensor',
-          importance: Importance.max,
-          playSound: true,
-          sound: RawResourceAndroidNotificationSound('warning_alarm'),
-        ),
-      );
-
-      // Channel Normal: tanpa suara.
-      await androidPlugin?.createNotificationChannel(
-        const AndroidNotificationChannel(
-          _normalChannelId,
-          'Informasi Fire Smart Alarm',
-          description: 'Informasi kondisi normal tanpa suara',
-          importance: Importance.low,
-          playSound: false,
-        ),
-      );
-    }
-
-    if (settings.authorizationStatus == AuthorizationStatus.denied) {
-      debugPrint('Izin notifikasi ditolak.');
-      return;
-    }
-
-    if (kIsWeb) {
-      if (webVapidKey == null || webVapidKey.isEmpty) {
-        debugPrint('Web VAPID key belum dikonfigurasi.');
-        return;
-      }
-
-      final token = await _messaging.getToken(vapidKey: webVapidKey);
-      debugPrint('TOKEN FCM: $token');
-    } else {
-      final token = await _messaging.getToken();
-      debugPrint('TOKEN FCM: $token');
-    }
-  }
-
-  static void listenToForegroundMessages() {
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
-      final title =
-          message.notification?.title ?? 'Fire Smart Alarm';
-      final body = message.notification?.body ?? '';
-
-      debugPrint('Notifikasi FCM: $title');
-
-      if (kIsWeb || message.notification == null) return;
-
-      // Utamakan status dari data payload FCM.
-      final status = (message.data['status'] ??
-              '$title $body')
-          .toString()
-          .toLowerCase();
-
-      final bool isDanger = status.contains('danger');
-      final bool isWarning = status.contains('warning');
-      final bool isNormal = status.contains('normal');
-
-      // Hanya Danger dan Warning yang menggunakan suara khusus.
-      // Normal ditampilkan tanpa suara.
-      final String channelId;
-      final String channelName;
-      final AndroidNotificationDetails androidDetails;
-
-      if (isDanger) {
-        channelId = _dangerChannelId;
-        channelName = 'Danger - Alarm Kebakaran';
-        androidDetails = const AndroidNotificationDetails(
-          _dangerChannelId,
-          'Danger - Alarm Kebakaran',
-          channelDescription: 'Alarm untuk kondisi bahaya',
-          importance: Importance.max,
-          priority: Priority.high,
-          playSound: true,
-          sound: RawResourceAndroidNotificationSound('danger_alarm'),
-        );
-      } else if (isWarning) {
-        channelId = _warningChannelId;
-        channelName = 'Warning - Peringatan';
-        androidDetails = const AndroidNotificationDetails(
-          _warningChannelId,
-          'Warning - Peringatan',
-          channelDescription: 'Peringatan kondisi sensor',
-          importance: Importance.max,
-          priority: Priority.high,
-          playSound: true,
-          sound: RawResourceAndroidNotificationSound('warning_alarm'),
-        );
-      } else if (isNormal) {
-        channelId = _normalChannelId;
-        channelName = 'Informasi Fire Smart Alarm';
-        androidDetails = const AndroidNotificationDetails(
-          _normalChannelId,
-          'Informasi Fire Smart Alarm',
-          channelDescription: 'Informasi kondisi normal tanpa suara',
-          importance: Importance.low,
-          priority: Priority.low,
-          playSound: false,
-        );
+      if (kIsWeb) {
+        if (webVapidKey != null && webVapidKey.isNotEmpty) {
+          token = await _messaging.getToken(
+            vapidKey: webVapidKey,
+          );
+        } else {
+          debugPrint('VAPID key belum diatur.');
+        }
       } else {
-        // Pesan yang tidak diketahui statusnya tidak diberi
-        // suara alarm Danger atau Warning.
-        return;
+        token = await _messaging.getToken();
       }
 
-      debugPrint('Channel notifikasi: $channelId ($channelName)');
+      debugPrint('TOKEN FCM: $token');
+    } catch (e) {
+      debugPrint('Gagal mengambil token FCM: $e');
+    }
 
-      await _localPlugin.show(
-        id: message.hashCode,
-        title: title,
-        body: body,
-        notificationDetails: NotificationDetails(
-          android: androidDetails,
-        ),
-      );
+    // Memantau perubahan token FCM.
+    _messaging.onTokenRefresh.listen((newToken) {
+      debugPrint('FCM TOKEN DIPERBARUI: $newToken');
     });
   }
 
+  // ==========================================
+  // FCM TOPIC SUBSCRIPTION
+  // ==========================================
+
+  static Future<void> subscribeToAlarmTopic() async {
+    if (kIsWeb) return;
+
+    try {
+      await _messaging.subscribeToTopic(fcmTopic);
+
+      debugPrint(
+        'Berhasil berlangganan FCM: $fcmTopic',
+      );
+    } catch (e) {
+      debugPrint(
+        'Gagal berlangganan FCM: $e',
+      );
+    }
+  }
+
+  static Future<void> unsubscribeFromAlarmTopic() async {
+    if (kIsWeb) return;
+
+    try {
+      await _messaging.unsubscribeFromTopic(fcmTopic);
+
+      debugPrint(
+        'Berhenti berlangganan FCM: $fcmTopic',
+      );
+    } catch (e) {
+      debugPrint(
+        'Gagal berhenti berlangganan FCM: $e',
+      );
+    }
+  }
+
+  // ==========================================
+  // FOREGROUND FCM MESSAGE
+  // ==========================================
+
+  static void listenToForegroundMessages() {
+    FirebaseMessaging.onMessage.listen(
+      (RemoteMessage message) async {
+        debugPrint(
+          'FCM diterima saat aplikasi terbuka.',
+        );
+
+        if (kIsWeb) return;
+
+        final title =
+            message.notification?.title ?? 'Fire Smart Alarm';
+
+        final body =
+            message.notification?.body ??
+                'Ada perubahan status sensor.';
+
+        final status = (message.data['status'] ?? '')
+            .toString()
+            .toLowerCase();
+
+        late AndroidNotificationDetails androidDetails;
+
+        if (status == 'danger') {
+          androidDetails = const AndroidNotificationDetails(
+            dangerChannelId,
+            'Danger - Alarm Kebakaran',
+            channelDescription:
+                'Notifikasi kondisi bahaya kebakaran',
+            importance: Importance.max,
+            priority: Priority.high,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(
+              'danger_alarm',
+            ),
+            enableVibration: true,
+          );
+        } else if (status == 'warning') {
+          androidDetails = const AndroidNotificationDetails(
+            warningChannelId,
+            'Warning - Peringatan',
+            channelDescription:
+                'Notifikasi peringatan kondisi sensor',
+            importance: Importance.max,
+            priority: Priority.high,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(
+              'warning_alarm',
+            ),
+            enableVibration: true,
+          );
+        } else if (status == 'normal') {
+          androidDetails = const AndroidNotificationDetails(
+            normalChannelId,
+            'Normal - Informasi',
+            channelDescription:
+                'Informasi kondisi sensor normal',
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+            playSound: false,
+          );
+        } else if (status == 'offline') {
+          androidDetails = const AndroidNotificationDetails(
+            offlineChannelId,
+            'ESP32 Offline',
+            channelDescription:
+                'Notifikasi perangkat ESP32 terputus',
+            importance: Importance.max,
+            priority: Priority.high,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(
+              'warning_alarm',
+            ),
+            enableVibration: true,
+          );
+        } else if (status == 'online') {
+          androidDetails = const AndroidNotificationDetails(
+            onlineChannelId,
+            'ESP32 Online',
+            channelDescription:
+                'Notifikasi perangkat ESP32 kembali terhubung',
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+            playSound: false,
+          );
+        } else {
+          debugPrint(
+            'Status FCM tidak dikenali: $status',
+          );
+          return;
+        }
+
+        await _localPlugin.show(
+          id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+          title: title,
+          body: body,
+          notificationDetails: NotificationDetails(
+            android: androidDetails,
+          ),
+        );
+      },
+    );
+  }
+
+  // ==========================================
+  // SHOW STATUS NOTIFICATION
+  // ==========================================
+
   static Future<void> showStatusNotification({
     required String status,
-    required double temperature,
-    required double smoke,
+    double? temperature,
+    double? smoke,
+    String? title,
+    String? body,
   }) async {
     if (kIsWeb) return;
 
     final normalizedStatus = status.toLowerCase();
-    final isDanger = normalizedStatus == 'danger';
-    final isWarning = normalizedStatus == 'warning';
 
-    // Status Normal tidak menghasilkan alarm khusus.
-    if (!isDanger && !isWarning) return;
+    late AndroidNotificationDetails androidDetails;
+    late String notificationTitle;
 
-    final String channelId = isDanger
-        ? _dangerChannelId
-        : _warningChannelId;
+    if (normalizedStatus == 'danger') {
+      notificationTitle =
+          'BAHAYA! Fire Smart Alarm';
 
-    final String channelName = isDanger
-        ? 'Danger - Alarm Kebakaran'
-        : 'Warning - Peringatan';
+      androidDetails = const AndroidNotificationDetails(
+        dangerChannelId,
+        'Danger - Alarm Kebakaran',
+        channelDescription:
+            'Notifikasi kondisi bahaya kebakaran',
+        importance: Importance.max,
+        priority: Priority.high,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound(
+          'danger_alarm',
+        ),
+        enableVibration: true,
+      );
+    } else if (normalizedStatus == 'warning') {
+      notificationTitle =
+          'Peringatan Fire Smart Alarm';
 
-    final AndroidNotificationDetails androidDetails =
-        isDanger
-            ? const AndroidNotificationDetails(
-                _dangerChannelId,
-                'Danger - Alarm Kebakaran',
-                channelDescription: 'Alarm untuk kondisi bahaya',
-                importance: Importance.max,
-                priority: Priority.high,
-                playSound: true,
-                sound: RawResourceAndroidNotificationSound('danger_alarm'),
-              )
-            : const AndroidNotificationDetails(
-                _warningChannelId,
-                'Warning - Peringatan',
-                channelDescription: 'Peringatan kondisi sensor',
-                importance: Importance.max,
-                priority: Priority.high,
-                playSound: true,
-                sound: RawResourceAndroidNotificationSound('warning_alarm'),
-              );
+      androidDetails = const AndroidNotificationDetails(
+        warningChannelId,
+        'Warning - Peringatan',
+        channelDescription:
+            'Notifikasi peringatan kondisi sensor',
+        importance: Importance.max,
+        priority: Priority.high,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound(
+          'warning_alarm',
+        ),
+        enableVibration: true,
+      );
+    } else if (normalizedStatus == 'normal') {
+      notificationTitle =
+          'Fire Smart Alarm - Normal';
+
+      androidDetails = const AndroidNotificationDetails(
+        normalChannelId,
+        'Normal - Informasi',
+        channelDescription:
+            'Informasi kondisi sensor normal',
+        importance: Importance.defaultImportance,
+        priority: Priority.defaultPriority,
+        playSound: false,
+      );
+    } else if (normalizedStatus == 'offline') {
+      notificationTitle =
+          'Peringatan! ESP32 Offline';
+
+      androidDetails = const AndroidNotificationDetails(
+        offlineChannelId,
+        'ESP32 Offline',
+        channelDescription:
+            'Notifikasi perangkat ESP32 terputus',
+        importance: Importance.max,
+        priority: Priority.high,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound(
+          'warning_alarm',
+        ),
+        enableVibration: true,
+      );
+    } else if (normalizedStatus == 'online') {
+      notificationTitle =
+          'ESP32 Kembali Online';
+
+      androidDetails = const AndroidNotificationDetails(
+        onlineChannelId,
+        'ESP32 Online',
+        channelDescription:
+            'Notifikasi perangkat ESP32 kembali terhubung',
+        importance: Importance.defaultImportance,
+        priority: Priority.defaultPriority,
+        playSound: false,
+      );
+    } else {
+      debugPrint(
+        'Status notifikasi tidak dikenali: $status',
+      );
+      return;
+    }
+
+    // Membuat isi notifikasi secara otomatis.
+    final notificationBody = body ??
+        'Suhu: ${temperature?.toStringAsFixed(1) ?? '-'}°C | '
+        'Asap: ${smoke?.toStringAsFixed(0) ?? '-'}';
 
     await _localPlugin.show(
-      id: isDanger ? 1001 : 1002,
-      title: isDanger
-          ? 'DANGER! Fire Smart Alarm'
-          : 'Peringatan Fire Smart Alarm',
-      body:
-          'Status: $status | Suhu: ${temperature.toStringAsFixed(1)}°C | Asap: ${smoke.toStringAsFixed(0)}',
+      id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      title: title ?? notificationTitle,
+      body: notificationBody,
       notificationDetails: NotificationDetails(
         android: androidDetails,
       ),
     );
 
     debugPrint(
-      'Notifikasi ditampilkan: $status, channel: $channelId ($channelName)',
+      'Notifikasi $normalizedStatus berhasil ditampilkan.',
     );
   }
 
-static Future<void> testDangerNotification() async {
-  await _localPlugin.show(
-    id: 9999,
-    title: 'TES DANGER',
-    body: 'Jika pesan ini muncul, notifikasi lokal berfungsi.',
-    notificationDetails: const NotificationDetails(
-      android: AndroidNotificationDetails(
-        _dangerChannelId,
-        'Danger - Alarm Kebakaran',
-        channelDescription: 'Alarm untuk kondisi bahaya',
-        importance: Importance.max,
-        priority: Priority.high,
-        playSound: true,
-        sound: RawResourceAndroidNotificationSound('danger_alarm'),
-      ),
-    ),
-  );
-}
+  // ==========================================
+  // TEST DANGER NOTIFICATION
+  // ==========================================
 
+  static Future<void> testDangerNotification() async {
+    await showStatusNotification(
+      status: 'danger',
+      temperature: 45.0,
+      smoke: 350,
+      title: 'DANGER! Fire Smart Alarm',
+      body: 'Ini adalah tes notifikasi bahaya.',
+    );
+  }
 }
