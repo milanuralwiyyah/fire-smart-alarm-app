@@ -170,14 +170,20 @@ class MobileSettingsScreen extends StatelessWidget {
               ),
             ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
+        child: Column(
           children: [
-            Row(children: [
-              Material(color: const Color(0xFFFCE4E6), borderRadius: BorderRadius.circular(12), child: IconButton(tooltip: 'Kembali ke Beranda', onPressed: onBack, icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF8B3A35)))),
-              const SizedBox(width: 10),
-              const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Pengaturan Sistem', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF35211E))), Text('Konfigurasi dan konektivitas perangkat', style: TextStyle(fontSize: 10, color: Color(0xFF887A73)))])),
-            ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+              child: Row(children: [
+                Material(color: const Color(0xFFFCE4E6), borderRadius: BorderRadius.circular(12), child: IconButton(tooltip: 'Kembali ke Beranda', onPressed: onBack, icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF8B3A35)))),
+                const SizedBox(width: 10),
+                const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Pengaturan Sistem', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF35211E))), Text('Konfigurasi dan konektivitas perangkat', style: TextStyle(fontSize: 10, color: Color(0xFF887A73)))])),
+              ]),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
+                children: [
             const SizedBox(height: 10),
             const _ThresholdSettingsCard(),
             const SizedBox(height: 10),
@@ -322,12 +328,15 @@ class MobileSettingsScreen extends StatelessWidget {
                 ),
               ),
             ),
-                      ],
-                    ),
-                  ),
-                );
-              }
-            }
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 Widget _mobileSettingsLine(String label, String value, Color valueColor) => Row(
   children: [

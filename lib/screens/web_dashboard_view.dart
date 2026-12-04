@@ -116,12 +116,15 @@ extension _DashboardWebUi on _DashboardScreenState {
         ),
         Expanded(
           child: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(22, 18, 22, 26),
+            child: Column(
               children: [
-                if (_desktopTab != 5) ...[
-                  Row(
-                    children: [
+                if (_desktopTab != 5)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,7 +140,7 @@ extension _DashboardWebUi on _DashboardScreenState {
                                   ? 'Tentang Fire Smart Alarm'
                                   : 'Dashboard Monitoring',
                               style: const TextStyle(
-                                fontSize: 21,
+                                fontSize: 23,
                                 fontWeight: FontWeight.bold,
                                 color: Colors.black87,
                               ),
@@ -153,6 +156,7 @@ extension _DashboardWebUi on _DashboardScreenState {
                                   : 'Pantau kondisi laboratorium secara real-time',
                               style: const TextStyle(
                                 color: Colors.black54,
+                                fontSize: 13,
                               ),
                             ),
                           ],
@@ -173,10 +177,39 @@ extension _DashboardWebUi on _DashboardScreenState {
                         _formatDateTime(DateTime.now()),
                         style: const TextStyle(fontSize: 12),
                       ),
-                    ],
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                    ),
+                  )
+                else
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(22, 18, 22, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Laporan Monitoring Sensor',
+                          style: TextStyle(
+                            fontSize: 23,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        SizedBox(height: 5),
+                        Text(
+                          'Ringkasan dan riwayat pembacaan sensor berdasarkan periode dan status.',
+                          style: TextStyle(color: Colors.black54, fontSize: 13),
+                        ),
+                        SizedBox(height: 16),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 22),
-                ],
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(22, 0, 22, 26),
+                    children: [
                 if (_desktopTab == 0) ...[
                   _buildLatestReadingsSection(deviceReadings),
                   const SizedBox(height: 14),
@@ -360,6 +393,9 @@ extension _DashboardWebUi on _DashboardScreenState {
                 ] else if (_desktopTab == 5) ...[
                   _buildReportSection(readings),
                 ],
+                    ],
+                  ),
+                ),
               ],
             ),
           ),

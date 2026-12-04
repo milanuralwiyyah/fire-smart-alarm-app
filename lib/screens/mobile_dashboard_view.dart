@@ -388,21 +388,26 @@ extension _DashboardMobileUi on _DashboardScreenState {
       child: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: landscape ? 900 : 560),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(landscape ? 18 : 14, 8, landscape ? 18 : 14, 20),
+          child: Column(
             children: [
-              Row(children: [
-                Container(width: 38, height: 38, decoration: BoxDecoration(color: const Color(0xFFFCE4E6), borderRadius: BorderRadius.circular(13), border: Border.all(color: const Color(0xFFE8D8D3))),
-                  child: const Icon(Icons.local_fire_department_rounded, color: Color(0xFF8B3A35), size: 22)),
-                const SizedBox(width: 10),
-                const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Fire Smart Alarm', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF261C1B))),
-                  Text('Laboratorium Komputer • Firebase Live', style: TextStyle(fontSize: 9, color: Color(0xFF685856))),
-                ])),
-                IconButton(onPressed: () => _mobileSetState(() => _mobileTab = 1), tooltip: 'Notifikasi',
-                  icon: const Icon(Icons.notifications_none_rounded, color: Color(0xFF8B3A35))),
-              ]),
-              const SizedBox(height: 9),
+              Padding(
+                padding: EdgeInsets.fromLTRB(landscape ? 18 : 14, 8, landscape ? 18 : 14, 0),
+                child: Row(children: [
+                  Container(width: 38, height: 38, decoration: BoxDecoration(color: const Color(0xFFFCE4E6), borderRadius: BorderRadius.circular(13), border: Border.all(color: const Color(0xFFE8D8D3))),
+                    child: const Icon(Icons.local_fire_department_rounded, color: Color(0xFF8B3A35), size: 22)),
+                  const SizedBox(width: 10),
+                  const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Fire Smart Alarm', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF261C1B))),
+                    Text('Laboratorium Komputer • Firebase Live', style: TextStyle(fontSize: 9, color: Color(0xFF685856))),
+                  ])),
+                  IconButton(onPressed: () => _mobileSetState(() => _mobileTab = 1), tooltip: 'Notifikasi',
+                    icon: const Icon(Icons.notifications_none_rounded, color: Color(0xFF8B3A35))),
+                ]),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(landscape ? 18 : 14, 9, landscape ? 18 : 14, 20),
+                  children: [
               if (landscape)
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(
@@ -433,6 +438,9 @@ extension _DashboardMobileUi on _DashboardScreenState {
                 const SizedBox(height: 9),
                 alarmControl,
               ],
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -685,8 +693,12 @@ extension _DashboardMobileUi on _DashboardScreenState {
       return device && status;
     }).toList()
       ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    return SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 20), children: [
-      _mobileFeatureHeader('Riwayat Pembacaan Sensor', 'Detail dan riwayat data sensor secara real-time'),
+    return SafeArea(child: Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+        child: _mobileFeatureHeader('Riwayat Pembacaan Sensor', 'Detail dan riwayat data sensor secara real-time'),
+      ),
+      Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 20), children: [
       _mobileDeviceSelector(ids, selectedDevice, (v) => _mobileSetState(() => _selectedHistoryDevice = v)),
       const SizedBox(height: 10),
       Wrap(
@@ -721,6 +733,7 @@ extension _DashboardMobileUi on _DashboardScreenState {
         );
       }),
       if (filtered.length > _desktopHistoryCount) TextButton(onPressed: () => _mobileSetState(() => _desktopHistoryCount += 20), child: const Text('Muat lebih banyak')),
+    ])),
     ]));
   }
 
@@ -747,10 +760,16 @@ extension _DashboardMobileUi on _DashboardScreenState {
     final danger = filtered.where((r) => r.status.toLowerCase() == 'danger').length;
 
     return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
+      child: Column(
         children: [
-          _mobileFeatureHeader('Laporan & Analisis Sensor', 'Ringkasan dan grafik pembacaan sensor'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+            child: _mobileFeatureHeader('Laporan & Analisis Sensor', 'Ringkasan dan grafik pembacaan sensor'),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
+              children: [
           Wrap(
             spacing: 7,
             runSpacing: 7,
@@ -884,6 +903,9 @@ extension _DashboardMobileUi on _DashboardScreenState {
           Text(
             '${filtered.length} pembacaan sesuai filter yang dipilih.',
             style: const TextStyle(fontSize: 10, color: Color(0xFF887A73)),
+          ),
+              ],
+            ),
           ),
         ],
       ),
