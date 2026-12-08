@@ -260,20 +260,65 @@ extension _DashboardMobileUi on _DashboardScreenState {
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF392522)),
                     ),
                   ),
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF00D875),
-                      shape: BoxShape.circle,
-                      boxShadow: [BoxShadow(color: Color(0x6600D875), blurRadius: 6, spreadRadius: 1)],
-                    ),
+                  StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                    stream: FirebaseFirestore.instance
+                        .collection('alarm-control')
+                        .doc(selectedId == 'ESP32_001'
+                            ? 'esp32-lab-01'
+                            : 'esp32-lab-02')
+                        .snapshots(),
+                    builder: (context, snapshot) {
+                      final data = snapshot.data?.data() ?? <String, dynamic>{};
+                      final lastSeen = data['lastSeen'];
+                      final lastSeenDate = lastSeen is Timestamp
+                          ? lastSeen.toDate()
+                          : null;
+
+                      return StreamBuilder<int>(
+                        stream: Stream.periodic(const Duration(seconds: 1), (tick) => tick),
+                        builder: (context, tickSnapshot) {
+                          final online = lastSeenDate != null &&
+                              DateTime.now().difference(lastSeenDate).inSeconds <= 30 &&
+                              !DateTime.now().isBefore(lastSeenDate);
+                          final statusText = snapshot.hasError
+                              ? 'Error'
+                              : lastSeenDate == null
+                                  ? 'Belum tersedia'
+                                  : online
+                                      ? 'Online'
+                                      : 'Offline';
+                          final statusColor = snapshot.hasError
+                              ? Colors.red
+                              : online
+                                  ? const Color(0xFF008744)
+                                  : Colors.orange;
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: online ? const Color(0xFF00D875) : statusColor,
+                                  shape: BoxShape.circle,
+                                  boxShadow: online
+                                      ? const [BoxShadow(color: Color(0x6600D875), blurRadius: 6, spreadRadius: 1)]
+                                      : null,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(statusText, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: statusColor)),
+                              const SizedBox(width: 8),
+                              Text(
+                                '• ${lastSeenDate == null ? '--/--/----' : _formatDateTime(lastSeenDate).split(' ').first}',
+                                style: const TextStyle(fontSize: 9, color: Color(0xFF887A73)),
+                              ),
+                            ],
+                          );
+                        },
+                      );
+                    },
                   ),
-                  const SizedBox(width: 6),
-                  const Text('Online', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF008744))),
-                  const SizedBox(width: 8),
-                  Text('• ${_formatDateTime(latest.timestamp).split(' ').first}',
-                    style: const TextStyle(fontSize: 9, color: Color(0xFF887A73))),
                 ],
               ),
               const SizedBox(height: 9),
@@ -678,9 +723,27 @@ extension _DashboardMobileUi on _DashboardScreenState {
     child: Column(children: [Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF392522))),
       const SizedBox(height: 3), Text(label, style: const TextStyle(fontSize: 9, color: Color(0xFF887A73)))])));
 
-  Widget _mobileInfoLine(String label, String value) => Padding(padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(children: [Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF887A73))),
-      const Spacer(), Flexible(child: Text(value, textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)))]));
+  Widget _mobileInfoLine(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 11, color: Color(0xFF887A73)),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _buildMobileHistoryScreen(List<Reading> readings) {
     final ids = readings.map((r) => r.deviceId.trim().isEmpty ? 'Perangkat tanpa ID' : r.deviceId.trim()).toSet().toList()..sort();
