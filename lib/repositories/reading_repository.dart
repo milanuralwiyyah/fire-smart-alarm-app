@@ -95,8 +95,16 @@ class ReadingRepository {
   // =========================================================
 
   Stream<List<Reading>> getReadings() {
+    // Dashboard, riwayat, dan ringkasan hanya membutuhkan data dalam
+    // periode retensi aplikasi (7 hari terakhir). Dokumen yang lebih lama
+    // tidak perlu ikut dimuat ke listener.
+    final sevenDaysAgo = Timestamp.fromDate(
+      DateTime.now().subtract(const Duration(days: 7)),
+    );
+
     return _firestore
         .collection('fire-activity')
+        .where('timestamp', isGreaterThanOrEqualTo: sevenDaysAgo)
         .orderBy('timestamp', descending: true)
         .snapshots()
         .map((snapshot) {

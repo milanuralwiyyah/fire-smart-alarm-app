@@ -135,32 +135,33 @@ Future<void> _checkSensorStatus() async {
   _isChecking = true;
 
   try {
-    final snapshot = await FirebaseFirestore.instance
-        .collection(sensorCollection)
-        .orderBy('timestamp', descending: true)
-        .limit(50)
-        .get();
+    // Ambil hanya satu dokumen terbaru untuk setiap perangkat.
+    // Sebelumnya service membaca 50 dokumen setiap 15 detik, padahal
+    // pemeriksaan status hanya membutuhkan data terbaru masing-masing ESP32.
+    final latestSnapshots = await Future.wait(
+      deviceIds.map((deviceId) {
+        return FirebaseFirestore.instance
+            .collection(sensorCollection)
+            .where('deviceId', isEqualTo: deviceId)
+            .orderBy('timestamp', descending: true)
+            .limit(1)
+            .get();
+      }),
+    );
 
-    if (snapshot.docs.isEmpty) {
-      debugPrint('Belum ada data sensor di Firestore.');
-      return;
-    }
-
-    // Mengambil data terbaru masing-masing perangkat.
     final Map<String, QueryDocumentSnapshot<Map<String, dynamic>>>
         latestByDevice = {};
 
-    for (final doc in snapshot.docs) {
-      final data = doc.data();
+    for (var i = 0; i < deviceIds.length; i++) {
+      final docs = latestSnapshots[i].docs;
+      if (docs.isNotEmpty) {
+        latestByDevice[deviceIds[i]] = docs.first;
+      }
+    }
 
-      final deviceId = data['deviceId']?.toString() ?? '';
-
-      if (!deviceIds.contains(deviceId)) continue;
-
-      latestByDevice.putIfAbsent(
-        deviceId,
-        () => doc,
-      );
+    if (latestByDevice.isEmpty) {
+      debugPrint('Belum ada data sensor di Firestore.');
+      return;
     }
 
     final prefs = await SharedPreferences.getInstance();
