@@ -46,7 +46,21 @@ class _DashboardScreenState extends State<DashboardScreen>
       setState(fn);
     }
   late final AnimationController _mobilePulseController;
-  late final Stream<List<Reading>> _allReadingsStream;
+  late final Stream<List<Reading>> _latestReadingsStream;
+
+  // Data riwayat dan laporan dimuat terpisah dari stream Beranda.
+  final List<Reading> _historyReadings = <Reading>[];
+  ReadingHistoryCursor? _historyCursor;
+  bool _historyHasMore = true;
+  bool _historyLoading = false;
+  Object? _historyError;
+  int _historyRequestToken = 0;
+
+  List<Reading> _reportReadings = <Reading>[];
+  bool _reportLoading = false;
+  Object? _reportError;
+  int _reportRequestToken = 0;
+  List<Reading> _dashboardTrend = <Reading>[];
 
   @override
   void initState() {
@@ -57,10 +71,110 @@ class _DashboardScreenState extends State<DashboardScreen>
       duration: const Duration(milliseconds: 900),
     )..repeat(reverse: true);
 
-    // Stream disiapkan sekali agar tidak membuat listener baru setiap rebuild.
-    // Satu stream untuk seluruh platform dan tab. Beranda menyaring data
-    // terbaru per perangkat; Riwayat/Laporan memakai kumpulan data lengkap.
-    _allReadingsStream = _repository.getReadings();
+    // Beranda hanya mendengarkan satu dokumen terbaru per ESP32.
+    _latestReadingsStream = _repository.getLatestReadings();
+    _loadDashboardTrend();
+  }
+
+  Future<void> _loadDashboardTrend() async {
+    try {
+      final page = await _repository.getReadingsPage(pageSize: 20);
+      if (!mounted) return;
+      setState(() => _dashboardTrend = page.readings.reversed.toList());
+    } catch (_) {
+      // Kegagalan grafik tidak boleh menghentikan pemantauan realtime.
+    }
+  }
+
+  Future<void> _loadHistoryPage({bool reset = false}) async {
+    if (!reset && (_historyLoading || !_historyHasMore)) return;
+    if (reset) {
+      _historyRequestToken++;
+      _historyReadings.clear();
+      _historyCursor = null;
+      _historyHasMore = true;
+      _historyError = null;
+    }
+    final token = _historyRequestToken;
+    setState(() => _historyLoading = true);
+    try {
+      final page = await _repository.getReadingsPage(
+        pageSize: widget.webMode == true || kIsWeb ? _desktopHistoryCount : 20,
+        cursor: _historyCursor,
+        deviceId: _selectedHistoryDevice,
+      );
+      if (!mounted || token != _historyRequestToken) return;
+      setState(() {
+        _historyReadings.addAll(page.readings);
+        _historyCursor = page.nextCursor;
+        _historyHasMore = page.hasMore;
+        _historyLoading = false;
+        _historyError = null;
+      });
+    } catch (error) {
+      if (!mounted || token != _historyRequestToken) return;
+      setState(() {
+        _historyLoading = false;
+        _historyError = error;
+      });
+    }
+  }
+
+  Future<void> _loadReportData() async {
+    final token = ++_reportRequestToken;
+    setState(() {
+      _reportLoading = true;
+      _reportError = null;
+    });
+    try {
+      List<Reading> result;
+      final isWeb = widget.webMode ?? kIsWeb;
+      if (isWeb) {
+        final range = _reportDateRange;
+        if (range == null) {
+          final now = DateTime.now();
+          result = await _repository.getReadingsByDateRange(
+            startDate: now.subtract(const Duration(days: 7)),
+            endDate: now,
+          );
+        } else {
+          result = await _repository.getReadingsByDateRange(
+            startDate: range.start,
+            endDate: range.end,
+          );
+        }
+      } else {
+        final now = DateTime.now();
+        final duration = _reportDateRange != null
+            ? null
+            : _mobileReportPeriod == '1 jam'
+                ? const Duration(hours: 1)
+                : _mobileReportPeriod == '7 hari'
+                    ? const Duration(days: 7)
+                    : const Duration(hours: 24);
+        final start = _reportDateRange != null
+            ? DateTime(_reportDateRange!.start.year, _reportDateRange!.start.month, _reportDateRange!.start.day)
+            : now.subtract(duration!);
+        final end = _reportDateRange != null
+            ? DateTime(_reportDateRange!.end.year, _reportDateRange!.end.month, _reportDateRange!.end.day + 1)
+            : now;
+        result = await _repository.getReadingsByTimestampRange(
+          startDateTime: start,
+          endDateTime: end,
+        );
+      }
+      if (!mounted || token != _reportRequestToken) return;
+      setState(() {
+        _reportReadings = result;
+        _reportLoading = false;
+      });
+    } catch (error) {
+      if (!mounted || token != _reportRequestToken) return;
+      setState(() {
+        _reportLoading = false;
+        _reportError = error;
+      });
+    }
   }
 
   @override
@@ -178,6 +292,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         _reportDateRange = picked;
         _reportVisibleCount = 40;
       });
+      _loadReportData();
     }
   }
 
@@ -440,7 +555,11 @@ class _DashboardScreenState extends State<DashboardScreen>
               iconSize: 22,
               showUnselectedLabels: true,
               type: BottomNavigationBarType.fixed,
-              onTap: (i) => setState(() => _mobileTab = i),
+              onTap: (i) {
+                setState(() => _mobileTab = i);
+                if (i == 1) _loadHistoryPage(reset: true);
+                if (i == 2) _loadReportData();
+              },
               items: const [
                 BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'Beranda'),
                 BottomNavigationBarItem(icon: Icon(Icons.list_alt_rounded), label: 'Riwayat'),
@@ -449,10 +568,8 @@ class _DashboardScreenState extends State<DashboardScreen>
               ],
             ),
       body: StreamBuilder<List<Reading>>(
-        // Gunakan satu stream yang sama untuk seluruh tab mobile agar
-        // perpindahan Beranda/Riwayat tidak memasang stream berbeda dan
-        // memicu transisi data/loading yang terlihat berkedip.
-        stream: _allReadingsStream,
+        // Stream realtime hanya untuk Beranda dan status perangkat.
+        stream: _latestReadingsStream,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting &&
               !snapshot.hasData) {
@@ -467,13 +584,13 @@ class _DashboardScreenState extends State<DashboardScreen>
             );
           }
           final readings = snapshot.data ?? [];
+          if (!isWeb && _mobileTab == 1) {
+            return _buildMobileHistoryScreen(_historyReadings);
+          }
+          if (!isWeb && _mobileTab == 2) {
+            return _buildMobileReportScreen(_reportReadings);
+          }
           if (readings.isEmpty) {
-            if (!isWeb && _mobileTab == 1) {
-              return this._buildMobileHistoryScreen(readings);
-            }
-            if (!isWeb && _mobileTab == 2) {
-              return _buildMobileReportScreen(readings);
-            }
             if (!isWeb && _mobileTab == 3) {
               return MobileSettingsScreen(
                 embedded: true,
@@ -487,26 +604,13 @@ class _DashboardScreenState extends State<DashboardScreen>
               'Data dari Firebase akan tampil di halaman ini.',
             );
           }
-          final historyDeviceIds = readings
-              .map((reading) => reading.deviceId.trim().isEmpty
-                  ? 'Perangkat tanpa ID'
-                  : reading.deviceId.trim())
-              .toSet()
-              .toList()
-            ..sort();
+          const historyDeviceIds = ['ESP32_001', 'ESP32_002'];
           final selectedHistoryDevice =
               _selectedHistoryDevice == 'Semua perangkat' ||
                       historyDeviceIds.contains(_selectedHistoryDevice)
                   ? _selectedHistoryDevice
                   : 'Semua perangkat';
-          final historyDeviceReadings = selectedHistoryDevice == 'Semua perangkat'
-              ? readings
-              : readings.where((reading) {
-                  final id = reading.deviceId.trim().isEmpty
-                      ? 'Perangkat tanpa ID'
-                      : reading.deviceId.trim();
-                  return id == selectedHistoryDevice;
-                }).toList();
+          final historyDeviceReadings = _historyReadings;
 
           // Ambil pembacaan terbaru untuk SETIAP ESP32 berdasarkan deviceId.
           // Stream Firestore tetap satu, tetapi dashboard tidak lagi hanya
@@ -546,14 +650,10 @@ class _DashboardScreenState extends State<DashboardScreen>
             _lastNotifiedStatus = null;
             _lastNotifiedDevice = null;
           }
-          final trend = readings.take(20).toList().reversed.toList();
+          final trend = _dashboardTrend.isNotEmpty
+              ? _dashboardTrend
+              : readings.reversed.toList();
           if (!isWeb) {
-            if (_mobileTab == 1) {
-              return this._buildMobileHistoryScreen(readings);
-            }
-            if (_mobileTab == 2) {
-              return this._buildMobileReportScreen(readings);
-            }
             if (_mobileTab == 3) return MobileSettingsScreen(
                 embedded: true,
                 onBack: () => setState(() => _mobileTab = 0),
@@ -567,6 +667,20 @@ class _DashboardScreenState extends State<DashboardScreen>
             readings: readings,
             deviceReadings: deviceReadings,
             historyDeviceReadings: historyDeviceReadings,
+            reportReadings: _reportReadings,
+            historyLoading: _historyLoading,
+            historyHasMore: _historyHasMore,
+            onLoadMoreHistory: () => _loadHistoryPage(),
+            onResetHistory: () => _loadHistoryPage(reset: true),
+            onHistoryDeviceChanged: (value) {
+              setState(() => _selectedHistoryDevice = value);
+              _loadHistoryPage(reset: true);
+            },
+            onHistoryCountChanged: (value) {
+              setState(() => _desktopHistoryCount = value);
+              _loadHistoryPage(reset: true);
+            },
+            reportLoading: _reportLoading,
             trend: trend,
             latest: latest,
             historyDeviceIds: historyDeviceIds,
@@ -638,6 +752,26 @@ class _DashboardScreenState extends State<DashboardScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Laporan Monitoring Sensor',
+                    style: TextStyle(
+                      fontSize: 23,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            const Text(
+              'Ringkasan dan riwayat pembacaan sensor berdasarkan periode dan status.',
+              style: TextStyle(color: Colors.black54, fontSize: 13),
+            ),
+            const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
@@ -753,11 +887,14 @@ class _DashboardScreenState extends State<DashboardScreen>
                     ),
                   ),
                   OutlinedButton.icon(
-                    onPressed: () => setState(() {
-                      _reportDateRange = null;
-                      _reportStatus = 'Semua';
-                      _reportVisibleCount = 40;
-                    }),
+                    onPressed: () {
+                      setState(() {
+                        _reportDateRange = null;
+                        _reportStatus = 'Semua';
+                        _reportVisibleCount = 40;
+                      });
+                      _loadReportData();
+                    },
                     style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF675A57), side: const BorderSide(color: Color(0xFFE8DEDC)), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13), textStyle: const TextStyle(fontSize: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                     icon: const Icon(Icons.restart_alt_rounded, size: 19),
                     label: const Text('Reset'),

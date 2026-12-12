@@ -746,7 +746,7 @@ extension _DashboardMobileUi on _DashboardScreenState {
   );
 
   Widget _buildMobileHistoryScreen(List<Reading> readings) {
-    final ids = readings.map((r) => r.deviceId.trim().isEmpty ? 'Perangkat tanpa ID' : r.deviceId.trim()).toSet().toList()..sort();
+    const ids = ['ESP32_001', 'ESP32_002'];
     final selectedDevice = _selectedHistoryDevice == 'Semua perangkat' || ids.contains(_selectedHistoryDevice) ? _selectedHistoryDevice : 'Semua perangkat';
     String deviceIdOf(Reading reading) =>
         reading.deviceId.trim().isEmpty ? 'Perangkat tanpa ID' : reading.deviceId.trim();
@@ -762,7 +762,13 @@ extension _DashboardMobileUi on _DashboardScreenState {
         child: _mobileFeatureHeader('Riwayat Pembacaan Sensor', 'Detail dan riwayat data sensor secara real-time'),
       ),
       Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 20), children: [
-      _mobileDeviceSelector(ids, selectedDevice, (v) => _mobileSetState(() => _selectedHistoryDevice = v)),
+      _mobileDeviceSelector(ids, selectedDevice, (v) {
+        _mobileSetState(() {
+          _selectedHistoryDevice = v;
+          _desktopHistoryCount = 20;
+        });
+        _loadHistoryPage(reset: true);
+      }),
       const SizedBox(height: 10),
       Wrap(
          spacing: 6,
@@ -795,7 +801,15 @@ extension _DashboardMobileUi on _DashboardScreenState {
             ])),
         );
       }),
-      if (filtered.length > _desktopHistoryCount) TextButton(onPressed: () => _mobileSetState(() => _desktopHistoryCount += 20), child: const Text('Muat lebih banyak')),
+      if (_historyError != null)
+        Padding(padding: const EdgeInsets.all(12), child: Text('Riwayat gagal dimuat: $_historyError')),
+      if (_historyLoading)
+        const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator(color: _accent))),
+      if (_historyHasMore && !_historyLoading)
+        TextButton(onPressed: () {
+          _mobileSetState(() => _desktopHistoryCount += 20);
+          _loadHistoryPage();
+        }, child: const Text('Muat lebih banyak')),
     ])),
     ]));
   }
@@ -833,6 +847,8 @@ extension _DashboardMobileUi on _DashboardScreenState {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
               children: [
+          if (_reportLoading) const LinearProgressIndicator(color: _accent),
+          if (_reportError != null) Text('Laporan gagal dimuat: $_reportError'),
           Wrap(
             spacing: 7,
             runSpacing: 7,
@@ -840,10 +856,13 @@ extension _DashboardMobileUi on _DashboardScreenState {
                 .map((period) => _mobilePill(
                       period,
                       _reportDateRange == null && _mobileReportPeriod == period,
-                      () => _mobileSetState(() {
-                        _mobileReportPeriod = period;
-                        _reportDateRange = null;
-                      }),
+                      () {
+                        _mobileSetState(() {
+                          _mobileReportPeriod = period;
+                          _reportDateRange = null;
+                        });
+                        _loadReportData();
+                      },
                     ))
                 .toList(),
           ),
@@ -929,12 +948,15 @@ extension _DashboardMobileUi on _DashboardScreenState {
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
-                      onPressed: () => _mobileSetState(() {
-                        _reportDateRange = null;
-                        _reportStatus = 'Semua';
-                        _mobileReportPeriod = '24 jam';
-                        _reportVisibleCount = 40;
-                      }),
+                      onPressed: () {
+                        _mobileSetState(() {
+                          _reportDateRange = null;
+                          _reportStatus = 'Semua';
+                          _mobileReportPeriod = '24 jam';
+                          _reportVisibleCount = 40;
+                        });
+                        _loadReportData();
+                      },
                       icon: const Icon(Icons.restart_alt_rounded, size: 16),
                       label: const Text('Reset', style: TextStyle(fontSize: 10)),
                       style: OutlinedButton.styleFrom(

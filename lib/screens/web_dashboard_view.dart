@@ -7,6 +7,14 @@ extension _DashboardWebUi on _DashboardScreenState {
     required List<Reading> readings,
     required List<Reading> deviceReadings,
     required List<Reading> historyDeviceReadings,
+    required List<Reading> reportReadings,
+    required bool historyLoading,
+    required bool historyHasMore,
+    required VoidCallback onLoadMoreHistory,
+    required VoidCallback onResetHistory,
+    required ValueChanged<String> onHistoryDeviceChanged,
+    required ValueChanged<int> onHistoryCountChanged,
+    required bool reportLoading,
     required List<Reading> trend,
     required Reading latest,
     required List<String> historyDeviceIds,
@@ -54,7 +62,10 @@ extension _DashboardWebUi on _DashboardScreenState {
                   Icons.list_alt,
                   'Riwayat Sensor',
                   _desktopTab == 1,
-                  () => _webSetState(() => _desktopTab = 1),
+                  () {
+                    _webSetState(() => _desktopTab = 1);
+                    onResetHistory();
+                  },
                 ),
                 _sideItem(
                   Icons.show_chart,
@@ -66,7 +77,10 @@ extension _DashboardWebUi on _DashboardScreenState {
                   Icons.assessment,
                   'Laporan',
                   _desktopTab == 5,
-                  () => _webSetState(() => _desktopTab = 5),
+                  () {
+                    _webSetState(() => _desktopTab = 5);
+                    _loadReportData();
+                  },
                 ),
                 _sideItem(
                   Icons.settings,
@@ -244,7 +258,7 @@ extension _DashboardWebUi on _DashboardScreenState {
                         ...historyDeviceIds.map((id) => DropdownMenuItem(value: id, child: Text(id, style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis))),
                       ],
                       onChanged: (value) {
-                        if (value != null) _webSetState(() => _selectedHistoryDevice = value);
+                        if (value != null) onHistoryDeviceChanged(value);
                       },
                     ),
                   ),
@@ -275,9 +289,7 @@ extension _DashboardWebUi on _DashboardScreenState {
                                   borderRadius: BorderRadius.circular(12),
                                   side: BorderSide.none,
                                 ),
-                                onSelected: (_) => _webSetState(
-                                  () => _desktopHistoryCount = dataCount,
-                                ),
+                                onSelected: (_) => onHistoryCountChanged(dataCount),
                               ),
                             ),
                           ),
@@ -286,21 +298,19 @@ extension _DashboardWebUi on _DashboardScreenState {
                   ),
                   const SizedBox(height: 14),
                   _buildChartCard(
-                    historyDeviceReadings
-                        .take(_desktopHistoryCount)
-                        .toList()
-                        .reversed
-                        .toList(),
+                    historyDeviceReadings.reversed.toList(),
                     height: 220,
                   ),
                   const SizedBox(height: 18),
                   _sectionTitle(
-                    'Daftar Riwayat Sensor (${historyDeviceReadings.length > _desktopHistoryCount ? _desktopHistoryCount : historyDeviceReadings.length} data terbaru)',
+                    'Daftar Riwayat Sensor (${historyDeviceReadings.length} data terbaru)',
                   ),
                   const SizedBox(height: 8),
-                  _desktopHistoryTable(
-                    historyDeviceReadings.take(_desktopHistoryCount).toList(),
-                  ),
+                  _desktopHistoryTable(historyDeviceReadings),
+                  if (historyLoading)
+                    const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator(color: _accent))),
+                  if (historyHasMore && !historyLoading)
+                    Center(child: TextButton(onPressed: onLoadMoreHistory, child: const Text('Muat lebih banyak'))),
                 ] else if (_desktopTab == 2) ...[
                   Center(
                     child: ConstrainedBox(
@@ -391,7 +401,10 @@ extension _DashboardWebUi on _DashboardScreenState {
                     ),
                   ),
                 ] else if (_desktopTab == 5) ...[
-                  _buildReportSection(readings),
+                  if (reportLoading)
+                    const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(color: _accent)))
+                  else
+                    _buildReportSection(reportReadings),
                 ],
                     ],
                   ),

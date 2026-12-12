@@ -5,11 +5,19 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/reading.dart';
 
+// =========================================================
+// MODEL CURSOR RIWAYAT
+// =========================================================
+
 class ReadingHistoryCursor {
   final DocumentSnapshot<Map<String, dynamic>> lastDocument;
 
   const ReadingHistoryCursor(this.lastDocument);
 }
+
+// =========================================================
+// MODEL HALAMAN RIWAYAT
+// =========================================================
 
 class ReadingHistoryPage {
   final List<Reading> readings;
@@ -23,6 +31,10 @@ class ReadingHistoryPage {
   bool get hasMore => nextCursor != null;
 }
 
+// =========================================================
+// READING REPOSITORY
+// =========================================================
+
 class ReadingRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
@@ -30,6 +42,10 @@ class ReadingRepository {
     'ESP32_001',
     'ESP32_002',
   ];
+
+  static const String _collection = 'fire-activity';
+
+  static const Duration _retentionPeriod = Duration(days: 7);
 
   // =========================================================
   // 1. DASHBOARD
@@ -46,7 +62,7 @@ class ReadingRepository {
     controller.onListen = () {
       for (final deviceId in _devices) {
         final query = _firestore
-            .collection('fire-activity')
+            .collection(_collection)
             .where('deviceId', isEqualTo: deviceId)
             .orderBy('timestamp', descending: true)
             .limit(1);
@@ -89,22 +105,23 @@ class ReadingRepository {
     return controller.stream;
   }
 
-    // =========================================================
-  // STREAM DATA RIWAYAT
-  // Kompatibilitas dengan pemanggilan getReadings() lama.
+  // =========================================================
+  // 2. STREAM DATA LAMA
+  // Dipertahankan sementara untuk kompatibilitas.
+  // Jangan digunakan sebagai sumber utama dashboard baru.
   // =========================================================
 
   Stream<List<Reading>> getReadings() {
-    // Dashboard, riwayat, dan ringkasan hanya membutuhkan data dalam
-    // periode retensi aplikasi (7 hari terakhir). Dokumen yang lebih lama
-    // tidak perlu ikut dimuat ke listener.
     final sevenDaysAgo = Timestamp.fromDate(
-      DateTime.now().subtract(const Duration(days: 7)),
+      DateTime.now().subtract(_retentionPeriod),
     );
 
     return _firestore
-        .collection('fire-activity')
-        .where('timestamp', isGreaterThanOrEqualTo: sevenDaysAgo)
+        .collection(_collection)
+        .where(
+          'timestamp',
+          isGreaterThanOrEqualTo: sevenDaysAgo,
+        )
         .orderBy('timestamp', descending: true)
         .snapshots()
         .map((snapshot) {
@@ -121,29 +138,59 @@ class ReadingRepository {
   }
 
   // =========================================================
-  // 2. RIWAYAT
-  // Mengambil data dari kedua ESP32 dalam satu query.
-  // Diurutkan berdasarkan timestamp terbaru.
-  // Menggunakan pagination 20 data per halaman.
+  // 3. RIWAYAT
+  // Pagination Firestore.
+  // Mendukung 20, 50, atau 100 data.
+  // Filter perangkat dilakukan langsung di Firestore.
   // =========================================================
 
   Future<ReadingHistoryPage> getReadingsPage({
     int pageSize = 20,
     ReadingHistoryCursor? cursor,
+    String? deviceId,
   }) async {
     if (pageSize < 1) {
-      throw ArgumentError('pageSize harus lebih dari 0');
+      throw ArgumentError(
+        'pageSize harus lebih dari 0',
+      );
     }
 
+    final sevenDaysAgo = Timestamp.fromDate(
+      DateTime.now().subtract(_retentionPeriod),
+    );
+
     Query<Map<String, dynamic>> query = _firestore
-        .collection('fire-activity')
-        .where('deviceId', whereIn: _devices)
+        .collection(_collection)
+        .where(
+          'timestamp',
+          isGreaterThanOrEqualTo: sevenDaysAgo,
+        );
+
+    if (deviceId == null || deviceId == 'Semua perangkat') {
+      query = query.where(
+        'deviceId',
+        whereIn: _devices,
+      );
+    } else if (_devices.contains(deviceId)) {
+      query = query.where(
+        'deviceId',
+        isEqualTo: deviceId,
+      );
+    } else {
+      return const ReadingHistoryPage(
+        readings: [],
+        nextCursor: null,
+      );
+    }
+
+    query = query
         .orderBy('timestamp', descending: true)
         .limit(pageSize);
 
-    // Melanjutkan pengambilan setelah dokumen terakhir.
     if (cursor != null) {
-      query = query.startAfterDocument(cursor.lastDocument);
+      query = query.startAfterDocument(
+        cursor.lastDocument,
+      );
     }
 
     final snapshot = await query.get();
@@ -152,8 +199,6 @@ class ReadingRepository {
         .map(_convertDocument)
         .toList();
 
-    // Jika jumlah data mencapai pageSize,
-    // halaman berikutnya masih mungkin tersedia.
     final hasMore = snapshot.docs.length == pageSize;
 
     return ReadingHistoryPage(
@@ -165,9 +210,72 @@ class ReadingRepository {
   }
 
   // =========================================================
-  // 3. LAPORAN
-  // Mengambil data berdasarkan rentang tanggal.
-  // endDate bersifat eksklusif.
+  // 4. LAPORAN BERDASARKAN WAKTU
+  // Digunakan untuk periode 1 jam, 24 jam, dan 7 hari.
+  // endDateTime bersifat eksklusif.
+  // =========================================================
+
+  Future<List<Reading>> getReadingsByTimestampRange({
+    required DateTime startDateTime,
+    required DateTime endDateTime,
+    String? deviceId,
+  }) async {
+    if (!endDateTime.isAfter(startDateTime)) {
+      throw ArgumentError(
+        'Waktu akhir harus setelah waktu mulai',
+      );
+    }
+
+    final start = Timestamp.fromDate(startDateTime);
+    final end = Timestamp.fromDate(endDateTime);
+
+    final devices = _getSelectedDevices(deviceId);
+
+    if (devices.isEmpty) {
+      return [];
+    }
+
+    final results = await Future.wait(
+      devices.map((id) async {
+        final snapshot = await _firestore
+            .collection(_collection)
+            .where(
+              'deviceId',
+              isEqualTo: id,
+            )
+            .where(
+              'timestamp',
+              isGreaterThanOrEqualTo: start,
+            )
+            .where(
+              'timestamp',
+              isLessThan: end,
+            )
+            .orderBy(
+              'timestamp',
+              descending: true,
+            )
+            .get();
+
+        return snapshot.docs
+            .map(_convertDocument)
+            .toList();
+      }),
+    );
+
+    final readings = results
+        .expand((items) => items)
+        .toList()
+      ..sort(
+        (a, b) => b.timestamp.compareTo(a.timestamp),
+      );
+
+    return readings;
+  }
+
+  // =========================================================
+  // 5. LAPORAN BERDASARKAN TANGGAL
+  // Tanggal awal dan akhir bersifat inklusif.
   // =========================================================
 
   Future<List<Reading>> getReadingsByDateRange({
@@ -191,16 +299,28 @@ class ReadingRepository {
       ).add(const Duration(days: 1)),
     );
 
-    final devices = deviceId == null ||
-            deviceId == 'Semua perangkat'
-        ? _devices
-        : [deviceId];
+    if (!endDate.isBefore(startDate)) {
+      // Rentang tanggal valid.
+    } else {
+      throw ArgumentError(
+        'Tanggal akhir tidak boleh sebelum tanggal awal',
+      );
+    }
+
+    final devices = _getSelectedDevices(deviceId);
+
+    if (devices.isEmpty) {
+      return [];
+    }
 
     final results = await Future.wait(
       devices.map((id) async {
         final snapshot = await _firestore
-            .collection('fire-activity')
-            .where('deviceId', isEqualTo: id)
+            .collection(_collection)
+            .where(
+              'deviceId',
+              isEqualTo: id,
+            )
             .where(
               'timestamp',
               isGreaterThanOrEqualTo: start,
@@ -209,10 +329,15 @@ class ReadingRepository {
               'timestamp',
               isLessThan: end,
             )
-            .orderBy('timestamp', descending: true)
+            .orderBy(
+              'timestamp',
+              descending: true,
+            )
             .get();
 
-        return snapshot.docs.map(_convertDocument).toList();
+        return snapshot.docs
+            .map(_convertDocument)
+            .toList();
       }),
     );
 
@@ -227,7 +352,24 @@ class ReadingRepository {
   }
 
   // =========================================================
-  // 4. KONVERSI DOKUMEN FIRESTORE
+  // 6. PEMILIHAN PERANGKAT
+  // Memastikan query hanya mengambil ESP32 yang terdaftar.
+  // =========================================================
+
+  List<String> _getSelectedDevices(String? deviceId) {
+    if (deviceId == null || deviceId == 'Semua perangkat') {
+      return _devices;
+    }
+
+    if (_devices.contains(deviceId)) {
+      return [deviceId];
+    }
+
+    return [];
+  }
+
+  // =========================================================
+  // 7. KONVERSI DOKUMEN FIRESTORE
   // Mengubah data Firestore menjadi objek Reading.
   // =========================================================
 
