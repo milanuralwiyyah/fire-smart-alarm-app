@@ -99,6 +99,7 @@ Future<void> main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
+  if (!kIsWeb) {
   // Registrasi handler FCM background.
   // Harus dilakukan sebelum runApp().
   FirebaseMessaging.onBackgroundMessage(
@@ -126,6 +127,8 @@ Future<void> main() async {
     debugPrint('Gagal mengatur langganan notifikasi: $e');
   }
   });
+
+  }
 
   // Konfigurasi background service Android.
   if (!kIsWeb &&
