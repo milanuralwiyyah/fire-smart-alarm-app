@@ -467,7 +467,7 @@ Widget _desktopHistoryTable(List<Reading> readings) {
           constraints: BoxConstraints(minWidth: constraints.maxWidth),
           child: DataTable(
             columnSpacing: 18,
-            headingRowColor: WidgetStateProperty.all(Colors.white),
+            headingRowColor: WidgetStateProperty.all(const Color(0xFFFFF0EE)),
             headingTextStyle: const TextStyle(
               fontSize: 11,
               color: Colors.black87,
@@ -477,10 +477,11 @@ Widget _desktopHistoryTable(List<Reading> readings) {
             dataRowMaxHeight: 40,
             headingRowHeight: 38,
             columns: const [
+              DataColumn(label: Text('Area')),
               DataColumn(label: Text('Waktu')),
-              DataColumn(label: Text('Suhu (°C)')),
-              DataColumn(label: Text('Kelembapan (%)')),
-              DataColumn(label: Text('Asap (ppm)')),
+              DataColumn(label: Text('Temperature (°C)')),
+              DataColumn(label: Text('Humidity (%)')),
+              DataColumn(label: Text('Smoke')),
               DataColumn(label: Text('Status')),
             ],
             rows: readings.map((r) {
@@ -488,9 +489,10 @@ Widget _desktopHistoryTable(List<Reading> readings) {
               final color = _statusColor(status);
               return DataRow(
                 cells: [
+                  DataCell(Text(r.deviceId == 'ESP32_001' ? 'Area Depan' : r.deviceId == 'ESP32_002' ? 'Area Belakang' : 'Area lainnya')),
                   DataCell(Text(_formatDateTime(r.timestamp))),
-                  DataCell(Text(r.temperature.toStringAsFixed(1))),
-                  DataCell(Text(r.humidity.toStringAsFixed(1))),
+                  DataCell(Text(r.dhtValid ? r.temperature.toStringAsFixed(1) : '—')),
+                  DataCell(Text(r.dhtValid ? r.humidity.toStringAsFixed(1) : '—')),
                   DataCell(Text(r.smoke.toStringAsFixed(0))),
                   DataCell(
                     Container(

@@ -28,6 +28,12 @@ Future<void> _showCenteredSuccess(BuildContext context, String message) async {
   );
 }
 
+class _WebAlert {
+  _WebAlert(this.reading);
+  final Reading reading;
+  bool read = false;
+}
+
 class DashboardScreen extends StatefulWidget {
   final bool? webMode;
   const DashboardScreen({super.key, this.webMode});
@@ -43,8 +49,17 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
 
     void _webSetState(VoidCallback fn) {
-      setState(fn);
+  final previousTab = _desktopTab;
+  setState(fn);
+  if (previousTab != _desktopTab) {
+    if (_desktopTab == 1) {
+      _loadHistoryPage(reset: true);
     }
+    if (_desktopTab == 2 || _desktopTab == 5) {
+      _loadReportData();
+    }
+  }
+}
   late final AnimationController _mobilePulseController;
   late final Stream<List<Reading>> _latestReadingsStream;
 
@@ -72,7 +87,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     )..repeat(reverse: true);
 
     // Beranda hanya mendengarkan satu dokumen terbaru per ESP32.
-    _latestReadingsStream = _repository.getLatestReadings();
+    _latestReadingsStream = (widget.webMode ?? kIsWeb) ? _repository.getWebRecentReadings() : _repository.getLatestReadings();
     _loadDashboardTrend();
   }
 
@@ -116,6 +131,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       setState(() {
         _historyLoading = false;
         _historyError = error;
+        debugPrint('HISTORY ERROR: $error');
       });
     }
   }
@@ -136,11 +152,13 @@ class _DashboardScreenState extends State<DashboardScreen>
           result = await _repository.getReadingsByDateRange(
             startDate: now.subtract(const Duration(days: 7)),
             endDate: now,
+            limitPerDevice: 100,
           );
         } else {
           result = await _repository.getReadingsByDateRange(
             startDate: range.start,
             endDate: range.end,
+            limitPerDevice: 100,
           );
         }
       } else {
@@ -173,6 +191,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       setState(() {
         _reportLoading = false;
         _reportError = error;
+        debugPrint('REPORT ERROR: $error');
       });
     }
   }
@@ -186,9 +205,41 @@ class _DashboardScreenState extends State<DashboardScreen>
   final ReadingRepository _repository = ReadingRepository();
   int _mobileTab = 0;
   int _desktopTab = 0;
+  final List<_WebAlert> _webAlerts = [];
+  final Map<String, Reading> _webLastReading = {};
+  bool _webAlertInitialized = false;
+
+  void _observeWebAlerts(List<Reading> latest) {
+    final initial = !_webAlertInitialized;
+    _webAlertInitialized = true;
+    final freshAlerts = <Reading>[];
+    for (final r in latest) {
+      final previous = _webLastReading[r.deviceId];
+      if (previous != null && !r.timestamp.isAfter(previous.timestamp)) continue;
+      _webLastReading[r.deviceId] = r;
+      final status = r.status.toLowerCase();
+      final age = DateTime.now().difference(r.timestamp);
+      if (!initial && age >= Duration.zero && age <= const Duration(minutes: 5) && (status == 'warning' || status == 'danger') && previous?.status.toLowerCase() != status) {
+        _webAlerts.insert(0, _WebAlert(r));
+        freshAlerts.add(r);
+      }
+    }
+    if (_webAlerts.length > 50) _webAlerts.removeRange(50, _webAlerts.length);
+    if (freshAlerts.isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final r in freshAlerts) {
+        final danger = r.status.toLowerCase() == 'danger';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: danger ? Colors.red.shade800 : Colors.orange.shade900, duration: const Duration(seconds: 8), content: Text('${_webDeviceName(r.deviceId)}: ${danger ? 'Danger' : 'Warning'}. Periksa kondisi sesuai prosedur keselamatan.')));
+      }
+    });
+  }
+  String _webChartDevice = 'ESP32_001';
+  int _webChartCount = 20;
   int _desktopHistoryCount = 20;
   DateTimeRange? _reportDateRange;
   String _reportStatus = 'Semua';
+  String _reportArea = 'Semua perangkat';
+  int _reportMetric = 0;
   String _selectedDetailDevice = 'Semua perangkat';
   String _selectedHistoryDevice = 'Semua perangkat';
   int _reportVisibleCount = 40;
@@ -630,7 +681,8 @@ class _DashboardScreenState extends State<DashboardScreen>
           final latest = readings.first;
           final currentStatus = latest.status.toLowerCase();
 
-          if ((isWeb || _mobileNotificationsEnabled) && (currentStatus == 'warning' || currentStatus == 'danger')) {
+          if (isWeb) _observeWebAlerts(deviceReadings);
+          if ((!isWeb && _mobileNotificationsEnabled) && (currentStatus == 'warning' || currentStatus == 'danger')) {
             if (_lastNotifiedStatus != latest.status ||
                 _lastNotifiedDevice != latest.deviceId) {
               _lastNotifiedStatus = latest.status;
@@ -691,7 +743,122 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  Widget _buildReportSection(List<Reading> readings) {
+  Widget _buildStickyReportFilter() {
+  return Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 1400),
+      child: SizedBox(
+        width: double.infinity,
+        child: Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFFF0E2DF)),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x0D6D332D), blurRadius: 18, offset: Offset(0, 5)),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(color: _cardColor, borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(Icons.tune_rounded, color: _accent, size: 20),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Filter laporan', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF352725))),
+                      SizedBox(height: 2),
+                      Text('Sesuaikan periode dan status sensor', style: TextStyle(fontSize: 11, color: Colors.black54)),
+                    ])),
+                  ]),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                  SizedBox(width: 200, child: DropdownButtonFormField<String>(value: _reportArea, isExpanded: true, decoration: const InputDecoration(labelText: 'Area', border: OutlineInputBorder()), items: const [DropdownMenuItem(value: 'Semua perangkat', child: Text('Semua Area')), DropdownMenuItem(value: 'ESP32_001', child: Text('Area Depan')), DropdownMenuItem(value: 'ESP32_002', child: Text('Area Belakang'))], onChanged: (v) { if (v != null) setState(() { _reportArea = v; _reportVisibleCount = 40; }); })),
+                  OutlinedButton.icon(
+                    onPressed: _pickReportDateRange,
+                    style: OutlinedButton.styleFrom(foregroundColor: _accent, side: const BorderSide(color: Color(0xFFE3C9C4)), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                    icon: const Icon(Icons.calendar_month_rounded, size: 19),
+                    label: Text(
+                      _reportDateRange == null
+                          ? 'Semua tanggal'
+                          : '${_dateOnly(_reportDateRange!.start)} – ${_dateOnly(_reportDateRange!.end)}',
+                    ),
+                  ),
+                  SizedBox(
+                    width: 200,
+                    height: 50,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _reportStatus,
+                      isExpanded: true,
+                      style: const TextStyle(fontSize: 14, color: Color(0xFF352725)),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: 'Status sensor',
+                        labelStyle: const TextStyle(fontSize: 12, color: _accent),
+                        prefixIcon: const Icon(Icons.sensors_rounded, color: _accent, size: 18),
+                        filled: true,
+                        fillColor: const Color(0xFFFFFBFA),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE3C9C4))),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE3C9C4))),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'Semua',
+                          child: Text('Semua status'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Normal',
+                          child: Text('Normal'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Warning',
+                          child: Text('Warning'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Danger',
+                          child: Text('Danger'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() {
+                            _reportStatus = value;
+                            _reportVisibleCount = 40;
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() {
+                      _reportDateRange = null;
+                      _reportArea = 'Semua perangkat';
+                      _reportStatus = 'Semua';
+                      _reportVisibleCount = 40;
+                    }),
+                    style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF675A57), side: const BorderSide(color: Color(0xFFE8DEDC)), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13), textStyle: const TextStyle(fontSize: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                    icon: const Icon(Icons.restart_alt_rounded, size: 19),
+                    label: const Text('Reset'),
+                  ),
+                ],
+                  ),
+                ],
+              ),
+            ),
+      ),
+    ),
+  );
+}
+Widget _buildReportSection(List<Reading> readings) {
     final filtered = readings.where((reading) {
       final statusMatches =
           _reportStatus == 'Semua' ||

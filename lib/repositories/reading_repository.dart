@@ -111,6 +111,54 @@ class ReadingRepository {
   // Jangan digunakan sebagai sumber utama dashboard baru.
   // =========================================================
 
+  Stream<List<Reading>> getWebRecentReadings({
+    int limitPerDevice = 5,
+  }) async* {
+    final controller = StreamController<List<Reading>>();
+    final subscriptions = <StreamSubscription>[];
+    final results = <String, List<Reading>>{};
+
+    try {
+      for (final id in _devices) {
+        subscriptions.add(
+          _firestore
+              .collection(_collection)
+              .where('deviceId', isEqualTo: id)
+              .orderBy('timestamp', descending: true)
+              .limit(limitPerDevice)
+              .snapshots()
+              .listen((snapshot) {
+            results[id] =
+                snapshot.docs.map(_convertDocument).toList();
+
+            if (results.length == _devices.length &&
+                !controller.isClosed) {
+              final combined = results.values
+                  .expand((items) => items)
+                  .toList()
+                ..sort(
+                  (a, b) => b.timestamp.compareTo(a.timestamp),
+                );
+
+              controller.add(combined);
+            }
+          }, onError: (Object error, StackTrace stack) {
+            if (!controller.isClosed) {
+              controller.addError(error, stack);
+            }
+          }),
+        );
+      }
+
+      yield* controller.stream;
+    } finally {
+      for (final subscription in subscriptions) {
+        await subscription.cancel();
+      }
+      await controller.close();
+    }
+  }
+
   Stream<List<Reading>> getReadings() {
     final sevenDaysAgo = Timestamp.fromDate(
       DateTime.now().subtract(_retentionPeriod),
@@ -282,6 +330,7 @@ class ReadingRepository {
     required DateTime startDate,
     required DateTime endDate,
     String? deviceId,
+    int? limitPerDevice,
   }) async {
     final start = Timestamp.fromDate(
       DateTime(
@@ -315,7 +364,7 @@ class ReadingRepository {
 
     final results = await Future.wait(
       devices.map((id) async {
-        final snapshot = await _firestore
+        final query = _firestore
             .collection(_collection)
             .where(
               'deviceId',
@@ -332,8 +381,8 @@ class ReadingRepository {
             .orderBy(
               'timestamp',
               descending: true,
-            )
-            .get();
+            );
+        final snapshot = await (limitPerDevice == null ? query : query.limit(limitPerDevice)).get();
 
         return snapshot.docs
             .map(_convertDocument)
