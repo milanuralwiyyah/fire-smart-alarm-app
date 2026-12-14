@@ -311,557 +311,579 @@ extension _DashboardWebUi on _DashboardScreenState {
     required List<String> historyDeviceIds,
     required String selectedHistoryDevice,
   }) {
-    return Row(
-      children: [
-        if (MediaQuery.sizeOf(context).width >= 900)
-          Container(
-            width: 205,
-            color: const Color(0xFF9E342F),
-            child: SafeArea(
-              child: ListView(
+    Widget sidebar([VoidCallback? closeMenu]) => Container(
+      width: 205,
+      color: const Color(0xFF9E342F),
+      child: SafeArea(
+        child: ListView(
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 22, 12, 30),
+              child: Row(
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(20, 22, 12, 30),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.local_fire_department,
-                          color: Colors.white,
-                          size: 30,
+                  Icon(
+                    Icons.local_fire_department,
+                    color: Colors.white,
+                    size: 30,
+                  ),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Fire Smart Alarm',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _sideItem(Icons.dashboard, 'Dashboard', _desktopTab == 0, () {
+              if (closeMenu != null) closeMenu();
+              _webSetState(() => _desktopTab = 0);
+            }),
+            _sideItem(Icons.list_alt, 'Riwayat Sensor', _desktopTab == 1, () {
+              if (closeMenu != null) closeMenu();
+              _webSetState(() => _desktopTab = 1);
+            }),
+            _sideItem(
+              Icons.assessment,
+              'Grafik & Laporan',
+              _desktopTab == 5,
+              () {
+                if (closeMenu != null) closeMenu();
+                _webSetState(() => _desktopTab = 5);
+              },
+            ),
+            _sideItem(Icons.settings, 'Pengaturan', _desktopTab == 3, () {
+              if (closeMenu != null) closeMenu();
+              _webSetState(() => _desktopTab = 3);
+            }),
+            _sideItem(Icons.info, 'Tentang', _desktopTab == 4, () {
+              if (closeMenu != null) closeMenu();
+              _webSetState(() => _desktopTab = 4);
+            }),
+
+            _sideItem(Icons.person_outline, 'Profil', _desktopTab == 6, () {
+              if (closeMenu != null) closeMenu();
+              _webSetState(() => _desktopTab = 6);
+            }),
+            const SizedBox(height: 12),
+
+            const Divider(color: Colors.white38, indent: 16, endIndent: 16),
+            _sideItem(Icons.logout, 'Logout', false, () async {
+              if (closeMenu != null) closeMenu();
+              final shouldLogout = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('Logout'),
+                  content: const Text(
+                    'Apakah kamu yakin ingin keluar dari akun?',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialogContext, false),
+                      child: const Text('Batal'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dialogContext, true),
+                      child: const Text('Logout'),
+                    ),
+                  ],
+                ),
+              );
+
+              if (shouldLogout == true) {
+                await FirebaseAuth.instance.signOut();
+              }
+            }),
+          ],
+        ),
+      ),
+    );
+
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      drawer: wide
+          ? null
+          : Drawer(
+              width: 250,
+              child: Builder(
+                builder: (drawerContext) =>
+                    sidebar(() => Navigator.pop(drawerContext)),
+              ),
+            ),
+      appBar: wide
+          ? null
+          : AppBar(
+              backgroundColor: const Color(0xFF9E342F),
+              foregroundColor: Colors.white,
+              title: const Text('Fire Smart Alarm'),
+            ),
+      body: Row(
+        children: [
+          if (wide) sidebar(),
+          Expanded(
+            child: SafeArea(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final heading = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _desktopTab == 5
+                                  ? 'Grafik & Laporan'
+                                  : _desktopTab == 1
+                                  ? 'Riwayat Sensor'
+                                  : _desktopTab == 2
+                                  ? 'Grafik Sensor'
+                                  : _desktopTab == 3
+                                  ? 'Pengaturan Sistem'
+                                  : _desktopTab == 6
+                                  ? 'Profil Pengguna'
+                                  : _desktopTab == 4
+                                  ? 'Tentang Fire Smart Alarm'
+                                  : 'Dashboard Pemantauan',
+                              style: const TextStyle(
+                                fontSize: 23,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              _desktopTab == 5
+                                  ? 'Ringkasan dan analisis pembacaan sensor berdasarkan periode dan status.'
+                                  : _desktopTab == 1
+                                  ? 'Lihat riwayat pembacaan sensor.'
+                                  : _desktopTab == 2
+                                  ? 'Pantau perubahan suhu, kelembapan, dan asap.'
+                                  : _desktopTab == 3
+                                  ? 'Kelola alarm dan batas kondisi sensor.'
+                                  : _desktopTab == 6
+                                  ? 'Kelola informasi profil pribadi.'
+                                  : _desktopTab == 4
+                                  ? 'Informasi sistem pemantauan.'
+                                  : 'Pantau kondisi keamanan laboratorium.',
+                              style: const TextStyle(
+                                color: Colors.black54,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        );
+                        final clockText = const _WebLiveClock();
+                        final clock = Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [_webNotificationBell(), clockText],
+                        );
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: constraints.maxWidth < 720
+                              ? Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    heading,
+                                    const SizedBox(height: 10),
+                                    clock,
+                                  ],
+                                )
+                              : Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(child: heading),
+                                    const SizedBox(width: 16),
+                                    clock,
+                                  ],
+                                ),
+                        );
+                      },
+                    ),
+                  ),
+
+                  if (_desktopTab == 1)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 0, 22, 0),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          spacing: 24,
+                          runSpacing: 12,
+                          crossAxisAlignment: WrapCrossAlignment.end,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _sectionTitle('Pilih Area'),
+                                const SizedBox(height: 8),
+                                SizedBox(
+                                  width: math.min(
+                                    280.0,
+                                    MediaQuery.sizeOf(context).width - 64,
+                                  ),
+                                  child: DropdownButtonFormField<String>(
+                                    value: selectedHistoryDevice,
+                                    isExpanded: true,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF352725),
+                                    ),
+                                    decoration: InputDecoration(
+                                      isDense: true,
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 10,
+                                          ),
+                                      filled: true,
+                                      fillColor: const Color(0xFFFFFBFA),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                        borderSide: const BorderSide(
+                                          color: Color(0xFF9E5148),
+                                        ),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                        borderSide: const BorderSide(
+                                          color: Color(0xFF9E5148),
+                                        ),
+                                      ),
+                                    ),
+                                    items: [
+                                      const DropdownMenuItem(
+                                        value: 'Semua perangkat',
+                                        child: Text(
+                                          'Semua Area',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      ...historyDeviceIds.map(
+                                        (id) => DropdownMenuItem(
+                                          value: id,
+                                          child: Text(
+                                            _webDeviceName(id),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (value) {
+                                      if (value != null)
+                                        onHistoryDeviceChanged(value);
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _sectionTitle('Jumlah data'),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    for (final n in [10, 20])
+                                      ChoiceChip(
+                                        label: Text('$n data'),
+                                        selected: _desktopHistoryCount == n,
+                                        onSelected: (_) =>
+                                            onHistoryCountChanged(n),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Fire Smart Alarm',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
+                      ),
+                    ),
+                  if (_desktopTab == 5 || _desktopTab == 2)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 0, 22, 0),
+                      child: _buildStickyReportFilter(),
+                    ),
+                  if (_desktopTab == 0)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 0, 22, 0),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: _buildWebLatestReadings(
+                          deviceReadings,
+                          readings,
+                          headerOnly: true,
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(22, 12, 22, 26),
+                      children: [
+                        if (_desktopTab == 0) ...[
+                          _buildWebLatestReadings(deviceReadings, readings),
+                          const SizedBox(height: 14),
+                          _sectionTitle('5 Data Terbaru'),
+                          const SizedBox(height: 8),
+                          _desktopHistoryTable(
+                            (readings
+                                    .where(
+                                      (r) =>
+                                          _selectedDetailDevice ==
+                                              'Semua perangkat' ||
+                                          !deviceReadings.any(
+                                            (d) =>
+                                                d.deviceId ==
+                                                _selectedDetailDevice,
+                                          ) ||
+                                          r.deviceId == _selectedDetailDevice,
+                                    )
+                                    .toList()
+                                  ..sort(
+                                    (a, b) =>
+                                        b.timestamp.compareTo(a.timestamp),
+                                  ))
+                                .take(5)
+                                .toList(),
+                          ),
+                        ] else if (_desktopTab == 1) ...[
+                          const SizedBox(height: 14),
+                          _sectionTitle(
+                            'Daftar Riwayat Sensor (${historyDeviceReadings.length > _desktopHistoryCount ? _desktopHistoryCount : historyDeviceReadings.length} data terbaru)',
+                          ),
+                          const SizedBox(height: 8),
+                          _desktopHistoryTable(
+                            historyDeviceReadings
+                                .take(_desktopHistoryCount)
+                                .toList(),
+                          ),
+                          const SizedBox(height: 16),
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 12,
+                            children: [
+                              OutlinedButton(
+                                onPressed: historyLoading
+                                    ? null
+                                    : onResetHistory,
+                                child: const Text('Halaman Awal'),
+                              ),
+                              FilledButton(
+                                onPressed: historyLoading || !historyHasMore
+                                    ? null
+                                    : onLoadMoreHistory,
+                                child: const Text('Berikutnya'),
+                              ),
+                            ],
+                          ),
+                        ] else if (_desktopTab == 2) ...[
+                          _buildReportSection(reportReadings),
+                        ] else if (_desktopTab == 3) ...[
+                          Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 1200),
+                              child: LayoutBuilder(
+                                builder: (context, c) {
+                                  const alarm = _AlarmControlCard();
+                                  const limits = _ThresholdSettingsCard();
+                                  return c.maxWidth >= 780
+                                      ? const Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Expanded(flex: 2, child: alarm),
+                                            SizedBox(width: 16),
+                                            Expanded(flex: 3, child: limits),
+                                          ],
+                                        )
+                                      : const Column(
+                                          children: [
+                                            alarm,
+                                            SizedBox(height: 16),
+                                            limits,
+                                          ],
+                                        );
+                                },
+                              ),
                             ),
                           ),
-                        ),
+                        ] else if (_desktopTab == 4) ...[
+                          Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 1000),
+                              child: LayoutBuilder(
+                                builder: (context, c) {
+                                  final brand = Card(
+                                    color: Colors.white,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(24),
+                                      child: Column(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.all(18),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFF9E342F),
+                                              borderRadius:
+                                                  BorderRadius.circular(18),
+                                            ),
+                                            child: const Icon(
+                                              Icons.local_fire_department,
+                                              color: Colors.white,
+                                              size: 52,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 16),
+                                          const Text(
+                                            'Fire Smart Alarm',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: 21,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          const Text(
+                                            'Sistem Peringatan Dini Kebakaran Laboratorium',
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                  const description = Card(
+                                    color: Colors.white,
+                                    child: Padding(
+                                      padding: EdgeInsets.all(24),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Tentang Sistem',
+                                            style: TextStyle(
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          SizedBox(height: 12),
+                                          Text(
+                                            'Membantu pengguna memantau suhu, kelembapan, dan Smoke di laboratorium.',
+                                          ),
+                                          SizedBox(height: 12),
+                                          Text(
+                                            'Memberikan peringatan dini terhadap indikasi potensi kebakaran. Tetap ikuti prosedur keselamatan laboratorium.',
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                  return Column(
+                                    children: [
+                                      if (c.maxWidth >= 650)
+                                        Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Expanded(child: brand),
+                                            const SizedBox(width: 16),
+                                            Expanded(
+                                              flex: 2,
+                                              child: description,
+                                            ),
+                                          ],
+                                        )
+                                      else ...[
+                                        brand,
+                                        const SizedBox(height: 12),
+                                        description,
+                                      ],
+                                      const SizedBox(height: 16),
+                                      Wrap(
+                                        spacing: 12,
+                                        runSpacing: 12,
+                                        children: [
+                                          for (final item in [
+                                            (
+                                              Icons.monitor_heart_outlined,
+                                              'Pemantauan',
+                                            ),
+                                            (
+                                              Icons.warning_amber_rounded,
+                                              'Peringatan Dini',
+                                            ),
+                                            (
+                                              Icons.description_outlined,
+                                              'Laporan',
+                                            ),
+                                          ])
+                                            SizedBox(
+                                              width: c.maxWidth >= 650
+                                                  ? (c.maxWidth - 24) / 3
+                                                  : c.maxWidth,
+                                              child: Card(
+                                                color: Colors.white,
+                                                child: Padding(
+                                                  padding: const EdgeInsets.all(
+                                                    20,
+                                                  ),
+                                                  child: Column(
+                                                    children: [
+                                                      Icon(
+                                                        item.$1,
+                                                        color: const Color(
+                                                          0xFF9E342F,
+                                                        ),
+                                                        size: 30,
+                                                      ),
+                                                      const SizedBox(
+                                                        height: 10,
+                                                      ),
+                                                      Text(
+                                                        item.$2,
+                                                        style: const TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ] else if (_desktopTab == 6) ...[
+                          const _WebProfile(),
+                        ] else if (_desktopTab == 5) ...[
+                          _buildReportSection(reportReadings),
+                        ],
                       ],
                     ),
                   ),
-                  _sideItem(
-                    Icons.dashboard,
-                    'Dashboard',
-                    _desktopTab == 0,
-                    () => _webSetState(() => _desktopTab = 0),
-                  ),
-                  _sideItem(
-                    Icons.list_alt,
-                    'Riwayat Sensor',
-                    _desktopTab == 1,
-                    () => _webSetState(() => _desktopTab = 1),
-                  ),
-                  _sideItem(
-                    Icons.assessment,
-                    'Grafik & Laporan',
-                    _desktopTab == 5,
-                    () => _webSetState(() => _desktopTab = 5),
-                  ),
-                  _sideItem(
-                    Icons.settings,
-                    'Pengaturan',
-                    _desktopTab == 3,
-                    () => _webSetState(() => _desktopTab = 3),
-                  ),
-                  _sideItem(
-                    Icons.info,
-                    'Tentang',
-                    _desktopTab == 4,
-                    () => _webSetState(() => _desktopTab = 4),
-                  ),
-
-                  _sideItem(
-                    Icons.person_outline,
-                    'Profil',
-                    _desktopTab == 6,
-                    () => _webSetState(() => _desktopTab = 6),
-                  ),
-                  const SizedBox(height: 12),
-
-                  const Divider(
-                    color: Colors.white38,
-                    indent: 16,
-                    endIndent: 16,
-                  ),
-                  _sideItem(Icons.logout, 'Logout', false, () async {
-                    final shouldLogout = await showDialog<bool>(
-                      context: context,
-                      builder: (dialogContext) => AlertDialog(
-                        title: const Text('Logout'),
-                        content: const Text(
-                          'Apakah kamu yakin ingin keluar dari akun?',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.pop(dialogContext, false),
-                            child: const Text('Batal'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.pop(dialogContext, true),
-                            child: const Text('Logout'),
-                          ),
-                        ],
-                      ),
-                    );
-
-                    if (shouldLogout == true) {
-                      await FirebaseAuth.instance.signOut();
-                    }
-                  }),
                 ],
               ),
             ),
           ),
-        Expanded(
-          child: SafeArea(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final heading = Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _desktopTab == 5
-                                ? 'Grafik & Laporan'
-                                : _desktopTab == 1
-                                ? 'Riwayat Sensor'
-                                : _desktopTab == 2
-                                ? 'Grafik Sensor'
-                                : _desktopTab == 3
-                                ? 'Pengaturan Sistem'
-                                : _desktopTab == 6
-                                ? 'Profil Pengguna'
-                                : _desktopTab == 4
-                                ? 'Tentang Fire Smart Alarm'
-                                : 'Dashboard Pemantauan',
-                            style: const TextStyle(
-                              fontSize: 23,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            _desktopTab == 5
-                                ? 'Ringkasan dan analisis pembacaan sensor berdasarkan periode dan status.'
-                                : _desktopTab == 1
-                                ? 'Lihat riwayat pembacaan sensor.'
-                                : _desktopTab == 2
-                                ? 'Pantau perubahan suhu, kelembapan, dan asap.'
-                                : _desktopTab == 3
-                                ? 'Kelola alarm dan batas kondisi sensor.'
-                                : _desktopTab == 6
-                                ? 'Kelola informasi profil pribadi.'
-                                : _desktopTab == 4
-                                ? 'Informasi sistem pemantauan.'
-                                : 'Pantau kondisi keamanan laboratorium.',
-                            style: const TextStyle(
-                              color: Colors.black54,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      );
-                      final clockText = const _WebLiveClock();
-                      final clock = Wrap(
-                        spacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [_webNotificationBell(), clockText],
-                      );
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: constraints.maxWidth < 720
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  heading,
-                                  const SizedBox(height: 10),
-                                  clock,
-                                ],
-                              )
-                            : Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(child: heading),
-                                  const SizedBox(width: 16),
-                                  clock,
-                                ],
-                              ),
-                      );
-                    },
-                  ),
-                ),
-
-                if (_desktopTab == 1)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 0, 22, 0),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: Wrap(
-                        spacing: 24,
-                        runSpacing: 12,
-                        crossAxisAlignment: WrapCrossAlignment.end,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _sectionTitle('Pilih Area'),
-                              const SizedBox(height: 8),
-                              SizedBox(
-                                width: math.min(
-                                  280.0,
-                                  MediaQuery.sizeOf(context).width - 64,
-                                ),
-                                child: DropdownButtonFormField<String>(
-                                  value: selectedHistoryDevice,
-                                  isExpanded: true,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF352725),
-                                  ),
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 10,
-                                    ),
-                                    filled: true,
-                                    fillColor: const Color(0xFFFFFBFA),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                      borderSide: const BorderSide(
-                                        color: Color(0xFF9E5148),
-                                      ),
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                      borderSide: const BorderSide(
-                                        color: Color(0xFF9E5148),
-                                      ),
-                                    ),
-                                  ),
-                                  items: [
-                                    const DropdownMenuItem(
-                                      value: 'Semua perangkat',
-                                      child: Text(
-                                        'Semua Area',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                    ...historyDeviceIds.map(
-                                      (id) => DropdownMenuItem(
-                                        value: id,
-                                        child: Text(
-                                          _webDeviceName(id),
-                                          style: const TextStyle(fontSize: 12),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                  onChanged: (value) {
-                                    if (value != null)
-                                      onHistoryDeviceChanged(value);
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _sectionTitle('Jumlah data'),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                children: [
-                                  for (final n in [10, 20])
-                                    ChoiceChip(
-                                      label: Text('$n data'),
-                                      selected: _desktopHistoryCount == n,
-                                      onSelected: (_) =>
-                                          onHistoryCountChanged(n),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                if (_desktopTab == 5 || _desktopTab == 2)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 0, 22, 0),
-                    child: _buildStickyReportFilter(),
-                  ),
-                if (_desktopTab == 0)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 0, 22, 0),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: _buildWebLatestReadings(
-                        deviceReadings,
-                        readings,
-                        headerOnly: true,
-                      ),
-                    ),
-                  ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(22, 12, 22, 26),
-                    children: [
-                      if (_desktopTab == 0) ...[
-                        _buildWebLatestReadings(deviceReadings, readings),
-                        const SizedBox(height: 14),
-                        _sectionTitle('5 Data Terbaru'),
-                        const SizedBox(height: 8),
-                        _desktopHistoryTable(
-                          (readings
-                                  .where(
-                                    (r) =>
-                                        _selectedDetailDevice ==
-                                            'Semua perangkat' ||
-                                        !deviceReadings.any(
-                                          (d) =>
-                                              d.deviceId ==
-                                              _selectedDetailDevice,
-                                        ) ||
-                                        r.deviceId == _selectedDetailDevice,
-                                  )
-                                  .toList()
-                                ..sort(
-                                  (a, b) => b.timestamp.compareTo(a.timestamp),
-                                ))
-                              .take(5)
-                              .toList(),
-                        ),
-                      ] else if (_desktopTab == 1) ...[
-                        const SizedBox(height: 14),
-                        _sectionTitle(
-                          'Daftar Riwayat Sensor (${historyDeviceReadings.length > _desktopHistoryCount ? _desktopHistoryCount : historyDeviceReadings.length} data terbaru)',
-                        ),
-                        const SizedBox(height: 8),
-                        _desktopHistoryTable(
-                          historyDeviceReadings
-                              .take(_desktopHistoryCount)
-                              .toList(),
-                        ),
-                        const SizedBox(height: 16),
-                        Wrap(
-                          alignment: WrapAlignment.end,
-                          spacing: 12,
-                          children: [
-                            OutlinedButton(
-                              onPressed: historyLoading ? null : onResetHistory,
-                              child: const Text('Halaman Awal'),
-                            ),
-                            FilledButton(
-                              onPressed: historyLoading || !historyHasMore
-                                  ? null
-                                  : onLoadMoreHistory,
-                              child: const Text('Berikutnya'),
-                            ),
-                          ],
-                        ),
-                      ] else if (_desktopTab == 2) ...[
-                        _buildReportSection(reportReadings),
-                      ] else if (_desktopTab == 3) ...[
-                        Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1200),
-                            child: LayoutBuilder(
-                              builder: (context, c) {
-                                const alarm = _AlarmControlCard();
-                                const limits = _ThresholdSettingsCard();
-                                return c.maxWidth >= 780
-                                    ? const Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Expanded(flex: 2, child: alarm),
-                                          SizedBox(width: 16),
-                                          Expanded(flex: 3, child: limits),
-                                        ],
-                                      )
-                                    : const Column(
-                                        children: [
-                                          alarm,
-                                          SizedBox(height: 16),
-                                          limits,
-                                        ],
-                                      );
-                              },
-                            ),
-                          ),
-                        ),
-                      ] else if (_desktopTab == 4) ...[
-                        Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1000),
-                            child: LayoutBuilder(
-                              builder: (context, c) {
-                                final brand = Card(
-                                  color: Colors.white,
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(24),
-                                    child: Column(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.all(18),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFF9E342F),
-                                            borderRadius: BorderRadius.circular(
-                                              18,
-                                            ),
-                                          ),
-                                          child: const Icon(
-                                            Icons.local_fire_department,
-                                            color: Colors.white,
-                                            size: 52,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 16),
-                                        const Text(
-                                          'Fire Smart Alarm',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 21,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        const Text(
-                                          'Sistem Peringatan Dini Kebakaran Laboratorium',
-                                          textAlign: TextAlign.center,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                                const description = Card(
-                                  color: Colors.white,
-                                  child: Padding(
-                                    padding: EdgeInsets.all(24),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Tentang Sistem',
-                                          style: TextStyle(
-                                            fontSize: 20,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        SizedBox(height: 12),
-                                        Text(
-                                          'Membantu pengguna memantau suhu, kelembapan, dan Smoke di laboratorium.',
-                                        ),
-                                        SizedBox(height: 12),
-                                        Text(
-                                          'Memberikan peringatan dini terhadap indikasi potensi kebakaran. Tetap ikuti prosedur keselamatan laboratorium.',
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                                return Column(
-                                  children: [
-                                    if (c.maxWidth >= 650)
-                                      Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Expanded(child: brand),
-                                          const SizedBox(width: 16),
-                                          Expanded(flex: 2, child: description),
-                                        ],
-                                      )
-                                    else ...[
-                                      brand,
-                                      const SizedBox(height: 12),
-                                      description,
-                                    ],
-                                    const SizedBox(height: 16),
-                                    Wrap(
-                                      spacing: 12,
-                                      runSpacing: 12,
-                                      children: [
-                                        for (final item in [
-                                          (
-                                            Icons.monitor_heart_outlined,
-                                            'Pemantauan',
-                                          ),
-                                          (
-                                            Icons.warning_amber_rounded,
-                                            'Peringatan Dini',
-                                          ),
-                                          (
-                                            Icons.description_outlined,
-                                            'Laporan',
-                                          ),
-                                        ])
-                                          SizedBox(
-                                            width: c.maxWidth >= 650
-                                                ? (c.maxWidth - 24) / 3
-                                                : c.maxWidth,
-                                            child: Card(
-                                              color: Colors.white,
-                                              child: Padding(
-                                                padding: const EdgeInsets.all(
-                                                  20,
-                                                ),
-                                                child: Column(
-                                                  children: [
-                                                    Icon(
-                                                      item.$1,
-                                                      color: const Color(
-                                                        0xFF9E342F,
-                                                      ),
-                                                      size: 30,
-                                                    ),
-                                                    const SizedBox(height: 10),
-                                                    Text(
-                                                      item.$2,
-                                                      style: const TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                      ] else if (_desktopTab == 6) ...[
-                        const _WebProfile(),
-                      ] else if (_desktopTab == 5) ...[
-                        _buildReportSection(reportReadings),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
