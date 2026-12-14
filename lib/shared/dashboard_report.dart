@@ -55,7 +55,6 @@ class _ReportLinePainter extends CustomPainter {
       );
 }
 
-
 class _ThresholdEditDialog extends StatefulWidget {
   const _ThresholdEditDialog({
     required this.currentSmokeWarning,
@@ -85,10 +84,18 @@ class _ThresholdEditDialogState extends State<_ThresholdEditDialog> {
   @override
   void initState() {
     super.initState();
-    _smokeWarningController = TextEditingController(text: '${widget.currentSmokeWarning}');
-    _smokeDangerController = TextEditingController(text: '${widget.currentSmokeDanger}');
-    _temperatureWarningController = TextEditingController(text: widget.currentTemperatureWarning.toStringAsFixed(1));
-    _temperatureDangerController = TextEditingController(text: widget.currentTemperatureDanger.toStringAsFixed(1));
+    _smokeWarningController = TextEditingController(
+      text: '${widget.currentSmokeWarning}',
+    );
+    _smokeDangerController = TextEditingController(
+      text: '${widget.currentSmokeDanger}',
+    );
+    _temperatureWarningController = TextEditingController(
+      text: widget.currentTemperatureWarning.toStringAsFixed(1),
+    );
+    _temperatureDangerController = TextEditingController(
+      text: widget.currentTemperatureDanger.toStringAsFixed(1),
+    );
   }
 
   @override
@@ -103,23 +110,41 @@ class _ThresholdEditDialogState extends State<_ThresholdEditDialog> {
   void _submit() {
     final smokeWarning = int.tryParse(_smokeWarningController.text.trim());
     final smokeDanger = int.tryParse(_smokeDangerController.text.trim());
-    final temperatureWarning = double.tryParse(_temperatureWarningController.text.trim().replaceAll(',', '.'));
-    final temperatureDanger = double.tryParse(_temperatureDangerController.text.trim().replaceAll(',', '.'));
+    final temperatureWarning = double.tryParse(
+      _temperatureWarningController.text.trim().replaceAll(',', '.'),
+    );
+    final temperatureDanger = double.tryParse(
+      _temperatureDangerController.text.trim().replaceAll(',', '.'),
+    );
 
-    if (smokeWarning == null || smokeDanger == null || smokeWarning < 1 || smokeDanger > 4095) {
+    if (smokeWarning == null ||
+        smokeDanger == null ||
+        smokeWarning < 1 ||
+        smokeDanger > 4095) {
       setState(() => _errorText = 'Nilai MQ-2 harus berupa angka 1–4095.');
       return;
     }
     if (smokeWarning >= smokeDanger) {
-      setState(() => _errorText = 'Warning MQ-2 harus lebih kecil dari Danger.');
+      setState(
+        () => _errorText = 'Warning MQ-2 harus lebih kecil dari Danger.',
+      );
       return;
     }
-    if (temperatureWarning == null || temperatureDanger == null || temperatureWarning < 0 || temperatureDanger > 100) {
-      setState(() => _errorText = 'Nilai suhu harus berada pada rentang 0–100 °C.');
+    if (temperatureWarning == null ||
+        temperatureDanger == null ||
+        !temperatureWarning.isFinite ||
+        !temperatureDanger.isFinite ||
+        temperatureWarning < 0 ||
+        temperatureDanger > 100) {
+      setState(
+        () => _errorText = 'Nilai suhu harus berada pada rentang 0–100 °C.',
+      );
       return;
     }
     if (temperatureWarning >= temperatureDanger) {
-      setState(() => _errorText = 'Warning suhu harus lebih kecil dari Danger.');
+      setState(
+        () => _errorText = 'Warning suhu harus lebih kecil dari Danger.',
+      );
       return;
     }
 
@@ -131,11 +156,18 @@ class _ThresholdEditDialogState extends State<_ThresholdEditDialog> {
     });
   }
 
-  Widget _field(TextEditingController controller, String label, {bool decimal = false}) {
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    bool decimal = false,
+  }) {
     return TextField(
       controller: controller,
       keyboardType: TextInputType.numberWithOptions(decimal: decimal),
-      decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+      ),
     );
   }
 
@@ -147,27 +179,57 @@ class _ThresholdEditDialogState extends State<_ThresholdEditDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Align(alignment: Alignment.centerLeft, child: Text('MQ-2 • Asap/Gas', style: TextStyle(fontWeight: FontWeight.w800))),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'MQ-2 • Asap/Gas',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
             const SizedBox(height: 8),
             _field(_smokeWarningController, 'Batas Warning (ppm)'),
             const SizedBox(height: 10),
             _field(_smokeDangerController, 'Batas Danger (ppm)'),
             const SizedBox(height: 18),
-            const Align(alignment: Alignment.centerLeft, child: Text('DHT22 • Suhu', style: TextStyle(fontWeight: FontWeight.w800))),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'DHT22 • Suhu',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
             const SizedBox(height: 8),
-            _field(_temperatureWarningController, 'Batas Warning (°C)', decimal: true),
+            _field(
+              _temperatureWarningController,
+              'Batas Warning (°C)',
+              decimal: true,
+            ),
             const SizedBox(height: 10),
-            _field(_temperatureDangerController, 'Batas Danger (°C)', decimal: true),
+            _field(
+              _temperatureDangerController,
+              'Batas Danger (°C)',
+              decimal: true,
+            ),
             if (_errorText != null) ...[
               const SizedBox(height: 10),
-              Text(_errorText!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+              Text(
+                _errorText!,
+                style: const TextStyle(color: Colors.red, fontSize: 12),
+              ),
             ],
           ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Batal')),
-        FilledButton(style: FilledButton.styleFrom(backgroundColor: widget.accent), onPressed: _submit, child: const Text('Simpan')),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: widget.accent),
+          onPressed: _submit,
+          child: const Text('Simpan'),
+        ),
       ],
     );
   }
