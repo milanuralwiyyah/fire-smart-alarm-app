@@ -1098,6 +1098,23 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Widget _buildStickyReportFilter() {
+    final filtered = _reportReadings.where((reading) {
+      final areaMatches =
+          _reportArea == 'Semua perangkat' || reading.deviceId == _reportArea;
+      final statusMatches =
+          _reportStatus == 'Semua' ||
+          reading.status.toLowerCase() == _reportStatus.toLowerCase();
+      final range = _reportDateRange;
+      final dateMatches =
+          range == null ||
+          (!reading.timestamp.isBefore(
+                DateTime(range.start.year, range.start.month, range.start.day),
+              ) &&
+              reading.timestamp.isBefore(
+                DateTime(range.end.year, range.end.month, range.end.day + 1),
+              ));
+      return areaMatches && statusMatches && dateMatches;
+    }).toList();
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1400),
@@ -1158,6 +1175,35 @@ class _DashboardScreenState extends State<DashboardScreen>
                         ],
                       ),
                     ),
+                    if (MediaQuery.sizeOf(context).width >= 900)
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: filtered.isEmpty || _reportLoading
+                                ? null
+                                : () => _showPdfExportOptions(filtered),
+                            icon: const Icon(Icons.picture_as_pdf_rounded),
+                            label: const Text('Ekspor PDF'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _accent,
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                          FilledButton.icon(
+                            onPressed: filtered.isEmpty || _reportLoading
+                                ? null
+                                : () => _showCsvExportOptions(filtered),
+                            icon: const Icon(Icons.table_view_rounded),
+                            label: const Text('Ekspor Excel'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _accent,
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -1309,6 +1355,22 @@ class _DashboardScreenState extends State<DashboardScreen>
                       icon: const Icon(Icons.restart_alt_rounded, size: 19),
                       label: const Text('Reset'),
                     ),
+                    if (MediaQuery.sizeOf(context).width < 900) ...[
+                      FilledButton.icon(
+                        onPressed: filtered.isEmpty || _reportLoading
+                            ? null
+                            : () => _showPdfExportOptions(filtered),
+                        icon: const Icon(Icons.picture_as_pdf_rounded),
+                        label: const Text('Ekspor PDF'),
+                      ),
+                      FilledButton.icon(
+                        onPressed: filtered.isEmpty || _reportLoading
+                            ? null
+                            : () => _showCsvExportOptions(filtered),
+                        icon: const Icon(Icons.table_view_rounded),
+                        label: const Text('Ekspor Excel'),
+                      ),
+                    ],
                   ],
                 ),
               ],
@@ -1380,276 +1442,281 @@ class _DashboardScreenState extends State<DashboardScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Laporan Monitoring Sensor',
-                    style: TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+            if (!(widget.webMode == true || kIsWeb)) ...[
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Laporan Monitoring Sensor',
+                      style: TextStyle(
+                        fontSize: 23,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            const Text(
-              'Ringkasan dan riwayat pembacaan sensor berdasarkan periode dan status.',
-              style: TextStyle(color: Colors.black54, fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFF0E2DF)),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x0D6D332D),
-                    blurRadius: 18,
-                    offset: Offset(0, 5),
-                  ),
                 ],
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(9),
-                        decoration: BoxDecoration(
-                          color: _cardColor,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.tune_rounded,
-                          color: _accent,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Filter laporan',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF352725),
-                              ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              'Sesuaikan periode dan status sensor',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Colors.black54,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (!isMobile)
-                        FilledButton.icon(
-                          onPressed: filtered.isEmpty
-                              ? null
-                              : () => _showPdfExportOptions(filtered),
-                          icon: const Icon(
-                            Icons.picture_as_pdf_rounded,
-                            size: 18,
-                          ),
-                          label: const Text('Ekspor PDF'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _accent,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 13,
-                            ),
-                            textStyle: const TextStyle(fontSize: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                      if (!isMobile)
-                        FilledButton.icon(
-                          onPressed: filtered.isEmpty
-                              ? null
-                              : () => _showCsvExportOptions(filtered),
-                          icon: const Icon(Icons.table_view_rounded, size: 18),
-                          label: const Text('Ekspor Excel'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _accent,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 13,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 10,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: _pickReportDateRange,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _accent,
-                          side: const BorderSide(color: Color(0xFFE3C9C4)),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 15,
-                          ),
-                          shape: RoundedRectangleBorder(
+              const SizedBox(height: 5),
+              const Text(
+                'Ringkasan dan riwayat pembacaan sensor berdasarkan periode dan status.',
+                style: TextStyle(color: Colors.black54, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xFFF0E2DF)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x0D6D332D),
+                      blurRadius: 18,
+                      offset: Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: _cardColor,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                        ),
-                        icon: const Icon(
-                          Icons.calendar_month_rounded,
-                          size: 19,
-                        ),
-                        label: Text(
-                          _reportDateRange == null
-                              ? 'Semua tanggal'
-                              : '${_dateOnly(_reportDateRange!.start)} – ${_dateOnly(_reportDateRange!.end)}',
-                        ),
-                      ),
-                      if (isMobile)
-                        FilledButton.icon(
-                          onPressed: filtered.isEmpty
-                              ? null
-                              : () => _showPdfExportOptions(filtered),
-                          icon: const Icon(
-                            Icons.picture_as_pdf_rounded,
-                            size: 18,
-                          ),
-                          label: const Text('Ekspor PDF'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _accent,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 15,
-                            ),
-                            textStyle: const TextStyle(fontSize: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+                          child: const Icon(
+                            Icons.tune_rounded,
+                            color: _accent,
+                            size: 20,
                           ),
                         ),
-                      SizedBox(
-                        width: 200,
-                        height: 50,
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _reportStatus,
-                          isExpanded: true,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: Color(0xFF352725),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Filter laporan',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF352725),
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Sesuaikan periode dan status sensor',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.black54,
+                                ),
+                              ),
+                            ],
                           ),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            labelText: 'Status sensor',
-                            labelStyle: const TextStyle(
-                              fontSize: 12,
-                              color: _accent,
-                            ),
-                            prefixIcon: const Icon(
-                              Icons.sensors_rounded,
-                              color: _accent,
+                        ),
+                        if (!isMobile)
+                          FilledButton.icon(
+                            onPressed: filtered.isEmpty
+                                ? null
+                                : () => _showPdfExportOptions(filtered),
+                            icon: const Icon(
+                              Icons.picture_as_pdf_rounded,
                               size: 18,
                             ),
-                            filled: true,
-                            fillColor: const Color(0xFFFFFBFA),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFE3C9C4),
+                            label: const Text('Ekspor PDF'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _accent,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 13,
                               ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFE3C9C4),
+                              textStyle: const TextStyle(fontSize: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
                             ),
                           ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'Semua',
-                              child: Text('Semua status'),
+                        if (!isMobile)
+                          FilledButton.icon(
+                            onPressed: filtered.isEmpty
+                                ? null
+                                : () => _showCsvExportOptions(filtered),
+                            icon: const Icon(
+                              Icons.table_view_rounded,
+                              size: 18,
                             ),
-                            DropdownMenuItem(
-                              value: 'Normal',
-                              child: Text('Normal'),
+                            label: const Text('Ekspor Excel'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _accent,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 13,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
-                            DropdownMenuItem(
-                              value: 'Warning',
-                              child: Text('Warning'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _pickReportDateRange,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _accent,
+                            side: const BorderSide(color: Color(0xFFE3C9C4)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 15,
                             ),
-                            DropdownMenuItem(
-                              value: 'Danger',
-                              child: Text('Danger'),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                          ],
-                          onChanged: (value) {
-                            if (value != null) {
-                              setState(() {
-                                _reportStatus = value;
-                                _reportVisibleCount = 40;
-                              });
-                            }
+                          ),
+                          icon: const Icon(
+                            Icons.calendar_month_rounded,
+                            size: 19,
+                          ),
+                          label: Text(
+                            _reportDateRange == null
+                                ? 'Semua tanggal'
+                                : '${_dateOnly(_reportDateRange!.start)} – ${_dateOnly(_reportDateRange!.end)}',
+                          ),
+                        ),
+                        if (isMobile)
+                          FilledButton.icon(
+                            onPressed: filtered.isEmpty
+                                ? null
+                                : () => _showPdfExportOptions(filtered),
+                            icon: const Icon(
+                              Icons.picture_as_pdf_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Ekspor PDF'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _accent,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 15,
+                              ),
+                              textStyle: const TextStyle(fontSize: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        SizedBox(
+                          width: 200,
+                          height: 50,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _reportStatus,
+                            isExpanded: true,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: Color(0xFF352725),
+                            ),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              labelText: 'Status sensor',
+                              labelStyle: const TextStyle(
+                                fontSize: 12,
+                                color: _accent,
+                              ),
+                              prefixIcon: const Icon(
+                                Icons.sensors_rounded,
+                                color: _accent,
+                                size: 18,
+                              ),
+                              filled: true,
+                              fillColor: const Color(0xFFFFFBFA),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFFE3C9C4),
+                                ),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFFE3C9C4),
+                                ),
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'Semua',
+                                child: Text('Semua status'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'Normal',
+                                child: Text('Normal'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'Warning',
+                                child: Text('Warning'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'Danger',
+                                child: Text('Danger'),
+                              ),
+                            ],
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() {
+                                  _reportStatus = value;
+                                  _reportVisibleCount = 40;
+                                });
+                              }
+                            },
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            setState(() {
+                              _reportDateRange = null;
+                              _reportStatus = 'Semua';
+                              _reportVisibleCount = 40;
+                            });
+                            _loadReportData();
                           },
-                        ),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          setState(() {
-                            _reportDateRange = null;
-                            _reportStatus = 'Semua';
-                            _reportVisibleCount = 40;
-                          });
-                          _loadReportData();
-                        },
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF675A57),
-                          side: const BorderSide(color: Color(0xFFE8DEDC)),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 13,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF675A57),
+                            side: const BorderSide(color: Color(0xFFE8DEDC)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 13,
+                            ),
+                            textStyle: const TextStyle(fontSize: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
-                          textStyle: const TextStyle(fontSize: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                          icon: const Icon(Icons.restart_alt_rounded, size: 19),
+                          label: const Text('Reset'),
                         ),
-                        icon: const Icon(Icons.restart_alt_rounded, size: 19),
-                        label: const Text('Reset'),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
+            ],
             LayoutBuilder(
               builder: (context, constraints) {
                 final columns = constraints.maxWidth >= 1000
