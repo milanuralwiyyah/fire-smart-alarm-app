@@ -127,7 +127,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     setState(() => _historyLoading = true);
     try {
       final page = await _repository.getReadingsPage(
-        pageSize: widget.webMode == true || kIsWeb ? _desktopHistoryCount : 20,
+        pageSize: widget.webMode == true || kIsWeb ? _webHistoryPageSize : 20,
         cursor: _historyCursor,
         deviceId: _selectedHistoryDevice,
       );
@@ -277,6 +277,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   String _webChartDevice = 'ESP32_001';
   int _webChartCount = 20;
   int _desktopHistoryCount = 20;
+  static const int _webHistoryPageSize = 15;
   DateTimeRange? _reportDateRange;
   String _reportStatus = 'Semua';
   String _reportArea = 'Semua perangkat';
@@ -1084,10 +1085,7 @@ class _DashboardScreenState extends State<DashboardScreen>
               setState(() => _selectedHistoryDevice = value);
               _loadHistoryPage(reset: true);
             },
-            onHistoryCountChanged: (value) {
-              setState(() => _desktopHistoryCount = value);
-              _loadHistoryPage(reset: true);
-            },
+
             reportLoading: _reportLoading,
             trend: trend,
             latest: latest,

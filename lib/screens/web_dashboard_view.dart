@@ -304,7 +304,6 @@ extension _DashboardWebUi on _DashboardScreenState {
     required VoidCallback onLoadMoreHistory,
     required VoidCallback onResetHistory,
     required ValueChanged<String> onHistoryDeviceChanged,
-    required ValueChanged<int> onHistoryCountChanged,
     required bool reportLoading,
     required List<Reading> trend,
     required Reading latest,
@@ -588,25 +587,6 @@ extension _DashboardWebUi on _DashboardScreenState {
                                 ),
                               ],
                             ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _sectionTitle('Jumlah data'),
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 8,
-                                  children: [
-                                    for (final n in [10, 20])
-                                      ChoiceChip(
-                                        label: Text('$n data'),
-                                        selected: _desktopHistoryCount == n,
-                                        onSelected: (_) =>
-                                            onHistoryCountChanged(n),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
                           ],
                         ),
                       ),
@@ -661,12 +641,12 @@ extension _DashboardWebUi on _DashboardScreenState {
                         ] else if (_desktopTab == 1) ...[
                           const SizedBox(height: 14),
                           _sectionTitle(
-                            'Daftar Riwayat Sensor (${historyDeviceReadings.length > _desktopHistoryCount ? _desktopHistoryCount : historyDeviceReadings.length} data terbaru)',
+                            'Daftar Riwayat Sensor (15 data per halaman)',
                           ),
                           const SizedBox(height: 8),
                           _desktopHistoryTable(
                             historyDeviceReadings
-                                .take(_desktopHistoryCount)
+                                .take(_DashboardScreenState._webHistoryPageSize)
                                 .toList(),
                           ),
                           const SizedBox(height: 16),
