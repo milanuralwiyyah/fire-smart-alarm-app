@@ -584,6 +584,7 @@ extension _DashboardWebUi on _DashboardScreenState {
                                         onHistoryDeviceChanged(value);
                                     },
                                   ),
+
                                 ),
                               ],
                             ),
@@ -641,14 +642,14 @@ extension _DashboardWebUi on _DashboardScreenState {
                         ] else if (_desktopTab == 1) ...[
                           const SizedBox(height: 14),
                           _sectionTitle(
-                            'Daftar Riwayat Sensor (15 data per halaman)',
-                          ),
-                          const SizedBox(height: 8),
-                          _desktopHistoryTable(
-                            historyDeviceReadings
-                                .take(_DashboardScreenState._webHistoryPageSize)
-                                .toList(),
-                          ),
+'Daftar Riwayat Sensor (15 data per halaman)',
+),
+const SizedBox(height: 8),
+_desktopHistoryTable(
+  historyDeviceReadings
+      .take(_DashboardScreenState._webHistoryPageSize)
+      .toList(),
+),
                           const SizedBox(height: 16),
                           Wrap(
                             alignment: WrapAlignment.end,
