@@ -136,15 +136,17 @@ class NotificationService {
       'Status izin notifikasi: ${settings.authorizationStatus}',
     );
 
-    // Inisialisasi local notification.
-    await initializeLocalNotifications();
+    // Local notification hanya tersedia untuk platform mobile.
+    if (!kIsWeb) {
+      await initializeLocalNotifications();
 
-    // Meminta izin notifikasi Android.
-    final androidPlugin = _localPlugin
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
+      // Meminta izin notifikasi Android.
+      final androidPlugin = _localPlugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
 
-    await androidPlugin?.requestNotificationsPermission();
+      await androidPlugin?.requestNotificationsPermission();
+    }
 
     // Mengambil token FCM.
     try {

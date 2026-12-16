@@ -1,6 +1,12 @@
 part of 'dashboard_screen.dart';
 
 extension _DashboardMobileUi on _DashboardScreenState {
+  String _mobileDeviceName(String id) {
+    if (id == 'ESP32_001') return 'Area Depan';
+    if (id == 'ESP32_002') return 'Area Belakang';
+    return id;
+  }
+
   Color _mobileStatusColor(String status) {
     switch (status.toLowerCase()) {
       case 'danger': return const Color(0xFFD93636);
@@ -200,20 +206,20 @@ extension _DashboardMobileUi on _DashboardScreenState {
                   const Text('STATUS SISTEM', style: TextStyle(fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .8, color: Color(0xFF685856))),
                   const SizedBox(height: 2),
                   FittedBox(child: Text(label, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: color))),
-                  Text('MQ-2: ${latest.smoke.toStringAsFixed(0)} ppm',
-                    style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0xFF392522))),
+                  // Nilai asap tidak ditampilkan di dalam lingkaran status sistem.
+                  const SizedBox.shrink(),
                   const SizedBox(height: 3),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFFE8D8D3))),
-                    child: Text(selectedId, style: const TextStyle(fontSize: 8, fontWeight: FontWeight.w800, color: Color(0xFF8B3A35))),
+                    child: Text(_mobileDeviceName(selectedId), maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 7, fontWeight: FontWeight.w800, color: Color(0xFF8B3A35))),
                   ),
                 ],
               ),
             ),
             Positioned(top: 2, left: 2, child: _mobileSensorBubble(Icons.thermostat_rounded, 'Temp', () => _showMobileMetricDetail(latest, 'Suhu', Icons.thermostat_rounded))),
             Positioned(top: 2, right: 2, child: _mobileSensorBubble(Icons.water_drop_rounded, 'Humid', () => _showMobileMetricDetail(latest, 'Kelembapan', Icons.water_drop_rounded))),
-            Positioned(bottom: 2, left: 2, child: _mobileSensorBubble(Icons.cloud_rounded, 'Smoke', () => _showMobileMetricDetail(latest, 'MQ-2 Smoke', Icons.cloud_rounded))),
+            Positioned(bottom: 2, left: 2, child: _mobileSensorBubble(Icons.cloud_rounded, 'Smoke', () => _showMobileMetricDetail(latest, 'Asap', Icons.cloud_rounded))),
             Positioned(bottom: 2, right: 2, child: _mobileSensorBubble(Icons.memory_rounded, 'Node', () => _showMobileMetricDetail(latest, 'Perangkat', Icons.memory_rounded))),
           ],
         ),
@@ -232,10 +238,10 @@ extension _DashboardMobileUi on _DashboardScreenState {
           subtitle: status == 'danger' ? 'Kering' : status == 'warning' ? 'Menurun' : 'Ideal',
           onTap: () => _showMobileMetricDetail(latest, 'Kelembapan', Icons.water_drop_rounded)),
         const SizedBox(width: 7),
-        sensorCard(icon: Icons.cloud_rounded, title: 'MQ-2 Smoke',
+        sensorCard(icon: Icons.cloud_rounded, title: 'Smoke',
           value: '${latest.smoke.toStringAsFixed(0)} ppm',
           subtitle: status == 'danger' ? 'Bahaya!' : status == 'warning' ? 'Waspada' : 'Bersih',
-          onTap: () => _showMobileMetricDetail(latest, 'MQ-2 Smoke', Icons.cloud_rounded)),
+          onTap: () => _showMobileMetricDetail(latest, 'Asap', Icons.cloud_rounded)),
       ],
     );
 
@@ -348,8 +354,8 @@ extension _DashboardMobileUi on _DashboardScreenState {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Flexible(
-                                      child: Text(id, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800,
+                                      child: Text(_mobileDeviceName(id), maxLines: 1, overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800,
                                           color: selected ? Colors.white : const Color(0xFF392522))),
                                     ),
                                     const SizedBox(width: 5),
@@ -421,7 +427,7 @@ extension _DashboardMobileUi on _DashboardScreenState {
         children: [
           Text('Kontrol Alarm', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF392522))),
           SizedBox(height: 7),
-          _AlarmControlCard(),
+          _AlarmControlCard(friendlyNames: true),
           SizedBox(height: 5),
           Text('Kontrol buzzer tidak menonaktifkan pemantauan sensor kebakaran.',
             style: TextStyle(fontSize: 9, color: Color(0xFF887A73))),
@@ -528,20 +534,22 @@ extension _DashboardMobileUi on _DashboardScreenState {
         : isHumidity
             ? '${reading.humidity.toStringAsFixed(0)} %'
             : isDevice
-                ? reading.deviceId
+                ? _mobileDeviceName(reading.deviceId)
                 : '${reading.smoke.toStringAsFixed(0)} ppm';
-    final sensorName = isTemperature || isHumidity
-        ? 'DHT22'
-        : isDevice
-            ? 'ESP32'
-            : 'MQ-2';
-    final description = isTemperature
-        ? 'Pembacaan suhu ruangan dari sensor DHT22.'
+    final detailTitle = isTemperature
+        ? 'Suhu'
         : isHumidity
-            ? 'Pembacaan kelembapan udara dari sensor DHT22.'
+            ? 'Kelembapan'
             : isDevice
-                ? 'Informasi perangkat ESP32 yang mengirimkan data sensor.'
-                : 'Konsentrasi asap/gas yang dibaca oleh sensor MQ-2.';
+                ? 'Perangkat'
+                : 'Asap';
+    final description = isTemperature
+        ? 'Detail suhu ruangan saat ini.'
+        : isHumidity
+            ? 'Detail kelembapan udara saat ini.'
+            : isDevice
+                ? 'Detail perangkat yang sedang aktif.'
+                : 'Detail kondisi asap di ruangan.';
 
     showDialog<void>(
       context: context,
@@ -586,8 +594,8 @@ extension _DashboardMobileUi on _DashboardScreenState {
                   Icon(icon, color: const Color(0xFF8B3A35), size: 19),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text('Detail $metric ($sensorName) • ${reading.deviceId}',
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF392522))),
+                    child: Text('Detail $detailTitle • ${_mobileDeviceName(reading.deviceId)}',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF392522))),
                   ),
                 ],
               ),
@@ -603,11 +611,11 @@ extension _DashboardMobileUi on _DashboardScreenState {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Expanded(child: Text(isTemperature ? 'Suhu Saat Ini' : isHumidity ? 'Kelembapan Relatif' : isDevice ? 'Perangkat Aktif' : 'Konsentrasi Smoke',
+                    Expanded(child: Text(isTemperature ? 'Suhu Saat Ini' : isHumidity ? 'Kelembapan Relatif' : isDevice ? 'Perangkat Aktif' : 'Konsentrasi Asap',
                       style: const TextStyle(fontSize: 12, color: Color(0xFF887A73)))),
                     const SizedBox(width: 8),
                     Flexible(child: Text(value, textAlign: TextAlign.end,
-                      style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: Color(0xFF0879B8)))),
+                      style: TextStyle(fontSize: isDevice ? 17 : 23, fontWeight: FontWeight.w900, color: Color(0xFF0879B8)))),
                   ],
                 ),
               ),
@@ -628,11 +636,25 @@ extension _DashboardMobileUi on _DashboardScreenState {
     return Wrap(
       spacing: 6,
       runSpacing: 7,
-      children: options.map((id) => _mobilePill(
-        id == 'Semua perangkat' ? 'Semua Perangkat' : id,
-        selected == id,
-        () => onChanged(id),
-      )).toList(),
+      children: options.map((id) {
+        final label = id == 'Semua perangkat' ? 'Semua Area' : _mobileDeviceName(id);
+        final selectedNow = selected == id;
+        final color = const Color(0xFFA44944);
+        return InkWell(
+          onTap: () => onChanged(id),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            constraints: const BoxConstraints(minHeight: 32),
+            decoration: BoxDecoration(
+              color: selectedNow ? color.withOpacity(.08) : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: color.withOpacity(selectedNow ? .75 : .4)),
+            ),
+            child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color)),
+          ),
+        );
+      }).toList(),
     );
   }
 
@@ -649,6 +671,7 @@ extension _DashboardMobileUi on _DashboardScreenState {
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        constraints: const BoxConstraints(minHeight: 32),
         decoration: BoxDecoration(
           color: selected ? color.withOpacity(.08) : Colors.white,
           borderRadius: BorderRadius.circular(12),
@@ -698,7 +721,7 @@ extension _DashboardMobileUi on _DashboardScreenState {
                 const Text('Detail Pembacaan', style: TextStyle(fontSize: 12, color: Color(0xFF887A73), fontWeight: FontWeight.w600)),
               ]),
               const Divider(color: Color(0xFFE8D8D3), height: 18),
-              Text(reading.deviceId, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF392522))),
+              Text(_mobileDeviceName(reading.deviceId), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF392522))),
               const SizedBox(height: 4),
               Text(_statusLabel(reading.status.toUpperCase()), style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w700)),
               const SizedBox(height: 13),
@@ -707,7 +730,7 @@ extension _DashboardMobileUi on _DashboardScreenState {
                 const SizedBox(width: 8),
                 _mobileDetailMetric('${reading.humidity.toStringAsFixed(0)}%', 'Kelembapan'),
                 const SizedBox(width: 8),
-                _mobileDetailMetric(reading.smoke.toStringAsFixed(0), 'MQ-2'),
+                _mobileDetailMetric(reading.smoke.toStringAsFixed(0), 'Asap'),
               ]),
               const SizedBox(height: 12),
               _mobileInfoLine('Waktu pembacaan', _formatDateTime(reading.timestamp)),
@@ -791,7 +814,7 @@ extension _DashboardMobileUi on _DashboardScreenState {
               Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
               const SizedBox(width: 9),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [Expanded(child: Text('${_formatTime(r.timestamp)} · ${r.deviceId}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9, color: Color(0xFF887A73)))),
+                Row(children: [Expanded(child: Text('${_formatTime(r.timestamp)} · ${_mobileDeviceName(r.deviceId)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9, color: Color(0xFF887A73)))),
                   Text(_statusLabel(r.status.toUpperCase()), style: TextStyle(fontSize: 9, color: c, fontWeight: FontWeight.w700))]),
                 const SizedBox(height: 5),
                 Text('${r.temperature.toStringAsFixed(1)}°C   ${r.humidity.toStringAsFixed(0)}%   MQ-2 ${r.smoke.toStringAsFixed(0)}',

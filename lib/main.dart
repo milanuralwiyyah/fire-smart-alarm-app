@@ -99,19 +99,21 @@ Future<void> main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Registrasi handler FCM background.
-  // Harus dilakukan sebelum runApp().
-  FirebaseMessaging.onBackgroundMessage(
-    firebaseMessagingBackgroundHandler,
-  );
-
-  // Inisialisasi notifikasi.
+  // Meminta izin notifikasi pada web dan mobile saat aplikasi pertama dibuka.
+  // Pada web, browser akan menampilkan dialog izin jika belum pernah dipilih.
   await NotificationService.initialize();
 
-  // Mendengarkan notifikasi ketika aplikasi terbuka.
-  NotificationService.listenToForegroundMessages();
+  if (!kIsWeb) {
+    // Registrasi handler FCM background.
+    // Harus dilakukan sebelum runApp().
+    FirebaseMessaging.onBackgroundMessage(
+      firebaseMessagingBackgroundHandler,
+    );
 
-  // Berlangganan FCM ketika pengguna login.
+    // Mendengarkan notifikasi ketika aplikasi terbuka.
+    NotificationService.listenToForegroundMessages();
+
+    // Berlangganan FCM ketika pengguna login.
   // Berhenti berlangganan ketika pengguna logout.
   FirebaseAuth.instance.authStateChanges().listen((user) async {
   try {
@@ -126,6 +128,8 @@ Future<void> main() async {
     debugPrint('Gagal mengatur langganan notifikasi: $e');
   }
   });
+
+  }
 
   // Konfigurasi background service Android.
   if (!kIsWeb &&

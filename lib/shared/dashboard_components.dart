@@ -1,7 +1,9 @@
 part of '../screens/dashboard_screen.dart';
 
 class _ThresholdSettingsCard extends StatefulWidget {
-  const _ThresholdSettingsCard();
+  const _ThresholdSettingsCard({this.friendlyNames = false});
+
+  final bool friendlyNames;
 
   @override
   State<_ThresholdSettingsCard> createState() => _ThresholdSettingsCardState();
@@ -35,19 +37,27 @@ class _ThresholdSettingsCardState extends State<_ThresholdSettingsCard> {
     if (!mounted || result == null) return;
     setState(() => _saving = true);
     try {
-      await FirebaseFirestore.instance.collection('alarm-control').doc(_documentId).set({
-        // Pertahankan nama field MQ-2 agar kompatibel dengan konfigurasi lama.
-        'thresholdWarning': result['smokeWarning'],
-        'thresholdDanger': result['smokeDanger'],
-        'temperatureWarning': result['temperatureWarning'],
-        'temperatureDanger': result['temperatureDanger'],
-        'thresholdUpdatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      await FirebaseFirestore.instance
+          .collection('alarm-control')
+          .doc(_documentId)
+          .set({
+            // Pertahankan nama field MQ-2 agar kompatibel dengan konfigurasi lama.
+            'thresholdWarning': result['smokeWarning'],
+            'thresholdDanger': result['smokeDanger'],
+            'temperatureWarning': result['temperatureWarning'],
+            'temperatureDanger': result['temperatureDanger'],
+            'thresholdUpdatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
       if (!mounted) return;
-      await _showCenteredSuccess(context, 'Threshold MQ-2 dan DHT22 berhasil disimpan.');
+      await _showCenteredSuccess(
+        context,
+        'Threshold MQ-2 dan DHT22 berhasil disimpan.',
+      );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal menyimpan threshold: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Gagal menyimpan threshold: $e')));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -55,77 +65,205 @@ class _ThresholdSettingsCardState extends State<_ThresholdSettingsCard> {
 
   @override
   Widget build(BuildContext context) {
-    final ref = FirebaseFirestore.instance.collection('alarm-control').doc(_documentId);
+    final ref = FirebaseFirestore.instance
+        .collection('alarm-control')
+        .doc(_documentId);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFEDE1DF))),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFEDE1DF)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Pengaturan Threshold Sensor', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF35211E))),
+          const Text(
+            'Pengaturan Threshold Sensor',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF35211E),
+            ),
+          ),
           const SizedBox(height: 8),
-          const Text('Atur batas Warning dan Danger untuk sensor MQ-2 dan suhu DHT22.', style: TextStyle(fontSize: 10, color: Color(0xFF887A73))),
+          const Text(
+            'Atur batas Warning dan Danger untuk sensor MQ-2 dan suhu DHT22.',
+            style: TextStyle(fontSize: 10, color: Color(0xFF887A73)),
+          ),
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
             value: _selectedDevice,
-            style: TextStyle(fontSize: MediaQuery.sizeOf(context).width < 900 ? 14 : 12, color: const Color(0xFF352725)),
+            style: TextStyle(
+              fontSize: MediaQuery.sizeOf(context).width < 900 ? 14 : 12,
+              color: const Color(0xFF352725),
+            ),
             isExpanded: true,
-            decoration: InputDecoration(labelText: 'Pilih perangkat', labelStyle: const TextStyle(fontSize: 14), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
-            items: const [
-              DropdownMenuItem(value: 'ESP32_001', child: Text('ESP32_001')),
-              DropdownMenuItem(value: 'ESP32_002', child: Text('ESP32_002')),
+            decoration: InputDecoration(
+              labelText: 'Pilih area',
+              labelStyle: const TextStyle(fontSize: 14),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            items: [
+              DropdownMenuItem(value: 'ESP32_001', child: Text(widget.friendlyNames ? 'Area Depan' : 'ESP32_001')),
+              DropdownMenuItem(value: 'ESP32_002', child: Text(widget.friendlyNames ? 'Area Belakang' : 'ESP32_002')),
             ],
-            onChanged: (value) { if (value != null) setState(() => _selectedDevice = value); },
+            onChanged: (value) {
+              if (value != null) setState(() => _selectedDevice = value);
+            },
           ),
           const SizedBox(height: 14),
           StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
             stream: ref.snapshots(),
             builder: (context, snapshot) {
               final data = snapshot.data?.data() ?? <String, dynamic>{};
-              final smokeWarning = (data['thresholdWarning'] as num?)?.toInt() ?? 450;
-              final smokeDanger = (data['thresholdDanger'] as num?)?.toInt() ?? 600;
-              final temperatureWarning = (data['temperatureWarning'] as num?)?.toDouble() ?? 40.0;
-              final temperatureDanger = (data['temperatureDanger'] as num?)?.toDouble() ?? 55.0;
-              final smokeValid = smokeWarning > 0 && smokeWarning < smokeDanger && smokeDanger <= 4095;
-              final temperatureValid = temperatureWarning >= 0 && temperatureWarning < temperatureDanger && temperatureDanger <= 100;
+              final smokeWarning =
+                  (data['thresholdWarning'] as num?)?.toInt() ?? 450;
+              final smokeDanger =
+                  (data['thresholdDanger'] as num?)?.toInt() ?? 600;
+              final temperatureWarning =
+                  (data['temperatureWarning'] as num?)?.toDouble() ?? 40.0;
+              final temperatureDanger =
+                  (data['temperatureDanger'] as num?)?.toDouble() ?? 55.0;
+              final smokeValid =
+                  smokeWarning > 0 &&
+                  smokeWarning < smokeDanger &&
+                  smokeDanger <= 4095;
+              final temperatureValid =
+                  temperatureWarning >= 0 &&
+                  temperatureWarning < temperatureDanger &&
+                  temperatureDanger <= 100;
               final shownSmokeWarning = smokeValid ? smokeWarning : 450;
               final shownSmokeDanger = smokeValid ? smokeDanger : 600;
-              final shownTemperatureWarning = temperatureValid ? temperatureWarning : 40.0;
-              final shownTemperatureDanger = temperatureValid ? temperatureDanger : 55.0;
+              final shownTemperatureWarning = temperatureValid
+                  ? temperatureWarning
+                  : 40.0;
+              final shownTemperatureDanger = temperatureValid
+                  ? temperatureDanger
+                  : 55.0;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Align(alignment: Alignment.centerLeft, child: Text('MQ-2 • Asap/Gas', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'MQ-2 • Asap/Gas',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 6),
-                  _settingsInfoCard(Icons.check_circle, 'Normal', 'Asap di bawah $shownSmokeWarning ppm', Colors.green),
-                  _settingsInfoCard(Icons.warning_amber_rounded, 'Warning', 'Asap mulai $shownSmokeWarning hingga ${shownSmokeDanger - 1} ppm', Colors.orange),
-                  _settingsInfoCard(Icons.warning_rounded, 'Danger', 'Asap $shownSmokeDanger ppm atau lebih', Colors.red),
+                  _settingsInfoCard(
+                    Icons.check_circle,
+                    'Normal',
+                    'Asap di bawah $shownSmokeWarning ppm',
+                    Colors.green,
+                  ),
+                  _settingsInfoCard(
+                    Icons.warning_amber_rounded,
+                    'Warning',
+                    'Asap mulai $shownSmokeWarning hingga ${shownSmokeDanger - 1} ppm',
+                    Colors.orange,
+                  ),
+                  _settingsInfoCard(
+                    Icons.warning_rounded,
+                    'Danger',
+                    'Asap $shownSmokeDanger ppm atau lebih',
+                    Colors.red,
+                  ),
                   const SizedBox(height: 12),
-                  const Align(alignment: Alignment.centerLeft, child: Text('DHT22 • Suhu', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'DHT22 • Suhu',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 6),
-                  _settingsInfoCard(Icons.check_circle, 'Normal', 'Suhu di bawah ${shownTemperatureWarning.toStringAsFixed(1)} °C', Colors.green),
-                  _settingsInfoCard(Icons.warning_amber_rounded, 'Warning', 'Suhu mulai ${shownTemperatureWarning.toStringAsFixed(1)} hingga kurang dari ${shownTemperatureDanger.toStringAsFixed(1)} °C', Colors.orange),
-                  _settingsInfoCard(Icons.warning_rounded, 'Danger', 'Suhu ${shownTemperatureDanger.toStringAsFixed(1)} °C atau lebih', Colors.red),
+                  _settingsInfoCard(
+                    Icons.check_circle,
+                    'Normal',
+                    'Suhu di bawah ${shownTemperatureWarning.toStringAsFixed(1)} °C',
+                    Colors.green,
+                  ),
+                  _settingsInfoCard(
+                    Icons.warning_amber_rounded,
+                    'Warning',
+                    'Suhu mulai ${shownTemperatureWarning.toStringAsFixed(1)} hingga kurang dari ${shownTemperatureDanger.toStringAsFixed(1)} °C',
+                    Colors.orange,
+                  ),
+                  _settingsInfoCard(
+                    Icons.warning_rounded,
+                    'Danger',
+                    'Suhu ${shownTemperatureDanger.toStringAsFixed(1)} °C atau lebih',
+                    Colors.red,
+                  ),
                   const SizedBox(height: 8),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: _accent, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                      onPressed: _saving || snapshot.hasError ? null : () => _editThreshold(
-                        smokeWarning: shownSmokeWarning,
-                        smokeDanger: shownSmokeDanger,
-                        temperatureWarning: shownTemperatureWarning,
-                        temperatureDanger: shownTemperatureDanger,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _accent,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
-                      icon: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.edit, color: Colors.white),
-                      label: Text(_saving ? 'Menyimpan...' : 'Ubah Threshold Sensor', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      onPressed: _saving || snapshot.hasError
+                          ? null
+                          : () => _editThreshold(
+                              smokeWarning: shownSmokeWarning,
+                              smokeDanger: shownSmokeDanger,
+                              temperatureWarning: shownTemperatureWarning,
+                              temperatureDanger: shownTemperatureDanger,
+                            ),
+                      icon: _saving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.edit, color: Colors.white),
+                      label: Text(
+                        _saving ? 'Menyimpan...' : 'Ubah Threshold Sensor',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Align(alignment: Alignment.centerLeft, child: Text('Dokumen: alarm-control/$_documentId', style: const TextStyle(fontSize: 11, color: Colors.black45))),
+                  if (!widget.friendlyNames)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Dokumen: alarm-control/$_documentId',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.black45,
+                        ),
+                      ),
+                    ),
                   if (snapshot.hasError)
-                    const Align(alignment: Alignment.centerLeft, child: Text('Gagal membaca konfigurasi threshold.', style: TextStyle(fontSize: 11, color: Colors.red))),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Gagal membaca konfigurasi threshold.',
+                        style: TextStyle(fontSize: 11, color: Colors.red),
+                      ),
+                    ),
                 ],
               );
             },
@@ -166,7 +304,11 @@ class MobileSettingsScreen extends StatelessWidget {
               centerTitle: true,
               title: const Text(
                 'Pengaturan',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
+                ),
               ),
             ),
       body: SafeArea(
@@ -174,160 +316,247 @@ class MobileSettingsScreen extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-              child: Row(children: [
-                Material(color: const Color(0xFFFCE4E6), borderRadius: BorderRadius.circular(12), child: IconButton(tooltip: 'Kembali ke Beranda', onPressed: onBack, icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF8B3A35)))),
-                const SizedBox(width: 10),
-                const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Pengaturan Sistem', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF35211E))), Text('Konfigurasi dan konektivitas perangkat', style: TextStyle(fontSize: 10, color: Color(0xFF887A73)))])),
-              ]),
+              child: Row(
+                children: [
+                  Material(
+                    color: const Color(0xFFFCE4E6),
+                    borderRadius: BorderRadius.circular(12),
+                    child: IconButton(
+                      tooltip: 'Kembali ke Beranda',
+                      onPressed: onBack,
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: Color(0xFF8B3A35),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Pengaturan Sistem',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF35211E),
+                          ),
+                        ),
+                        Text(
+                          'Konfigurasi dan konektivitas perangkat',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: Color(0xFF887A73),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
                 children: [
-            const SizedBox(height: 10),
-            const _ThresholdSettingsCard(),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(13),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFEDE3DC)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text('Notifikasi', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF35211E))),
-                        SizedBox(height: 4),
-                        Text('Peringatan Warning dan Danger', style: TextStyle(fontSize: 10, color: Color(0xFF887A73))),
-                        Text('Push notification aplikasi', style: TextStyle(fontSize: 9, color: Color(0xFF887A73))),
+                  const SizedBox(height: 10),
+                  const _ThresholdSettingsCard(friendlyNames: true),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFEDE3DC)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: const [
+                              Text(
+                                'Notifikasi',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF35211E),
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Peringatan Warning dan Danger',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: Color(0xFF887A73),
+                                ),
+                              ),
+                              Text(
+                                'Push notification aplikasi',
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  color: Color(0xFF887A73),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          value: notificationsEnabled,
+                          activeColor: const Color(0xFF3B9B70),
+                          onChanged: onNotificationsChanged,
+                        ),
                       ],
                     ),
                   ),
-                  Switch(
-                    value: notificationsEnabled,
-                    activeColor: const Color(0xFF3B9B70),
-                    onChanged: onNotificationsChanged,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(13),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFEDE3DC)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Koneksi sistem', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF35211E))),
-                  const SizedBox(height: 9),
-                  StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                    stream: connectionRef.snapshots(),
-                    builder: (context, snapshot) {
-                      final connected = snapshot.hasData && !snapshot.hasError;
-                      return _mobileSettingsLine(
-                        'Firebase Firestore',
-                        snapshot.hasError ? 'Tidak tersambung' : connected ? 'Tersambung' : 'Memeriksa...',
-                        snapshot.hasError ? Colors.red : connected ? const Color(0xFF3B9B70) : Colors.orange,
-                      );
-                    },
-                  ),
-                  const Divider(height: 16),
-                  _mobileSettingsLine('Sinkronisasi', 'Realtime', const Color(0xFF887A73)),
-                  const Divider(height: 16),
-                  _mobileHeartbeatRow('ESP32_001', 'esp32-lab-01'),
                   const SizedBox(height: 10),
-                  _mobileHeartbeatRow('ESP32_002', 'esp32-lab-02'),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(13),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFEDE3DC)),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Tentang aplikasi', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF35211E))),
-                  SizedBox(height: 10),
-                  _MobileAboutLine(label: 'Sistem', value: 'Fire Smart Alarm'),
-                  Divider(height: 15),
-                  _MobileAboutLine(label: 'Lokasi', value: 'Laboratorium Komputer'),
-                  Divider(height: 15),
-                  _MobileAboutLine(label: 'Perangkat', value: 'ESP32 • DHT22 • MQ-2'),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: const Color(0xFFEDE3DC),
-                ),
-              ),
-              child: Material(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.logout_rounded,
-                    color: Colors.red,
-                  ),
-                  title: const Text(
-                    'Logout',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.red,
+                  Container(
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFEDE3DC)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Koneksi sistem',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF35211E),
+                          ),
+                        ),
+                        const SizedBox(height: 9),
+                        StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                          stream: connectionRef.snapshots(),
+                          builder: (context, snapshot) {
+                            final connected =
+                                snapshot.hasData && !snapshot.hasError;
+                            return _mobileSettingsLine(
+                              'Firebase Firestore',
+                              snapshot.hasError
+                                  ? 'Tidak tersambung'
+                                  : connected
+                                  ? 'Tersambung'
+                                  : 'Memeriksa...',
+                              snapshot.hasError
+                                  ? Colors.red
+                                  : connected
+                                  ? const Color(0xFF3B9B70)
+                                  : Colors.orange,
+                            );
+                          },
+                        ),
+                        const Divider(height: 16),
+                        _mobileSettingsLine(
+                          'Sinkronisasi',
+                          'Realtime',
+                          const Color(0xFF887A73),
+                        ),
+                        const Divider(height: 16),
+                        _mobileHeartbeatRow('Area Depan', 'esp32-lab-01'),
+                        const SizedBox(height: 10),
+                        _mobileHeartbeatRow('Area Belakang', 'esp32-lab-02'),
+                      ],
                     ),
                   ),
-                  subtitle: const Text(
-                    'Keluar dari akun Fire Smart Alarm',
-                    style: TextStyle(fontSize: 10),
-                  ),
-                  onTap: () async {
-                    final shouldLogout = await showDialog<bool>(
-                      context: context,
-                      builder: (dialogContext) => AlertDialog(
-                        title: const Text('Logout'),
-                        content: const Text(
-                          'Apakah kamu yakin ingin keluar dari akun?',
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFEDE3DC)),
+                    ),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Tentang aplikasi',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF35211E),
+                          ),
                         ),
-                        actions: [
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.pop(dialogContext, false),
-                            child: const Text('Batal'),
+                        SizedBox(height: 10),
+                        _MobileAboutLine(
+                          label: 'Sistem',
+                          value: 'Fire Smart Alarm',
+                        ),
+                        Divider(height: 15),
+                        _MobileAboutLine(
+                          label: 'Lokasi',
+                          value: 'Laboratorium Komputer',
+                        ),
+                        Divider(height: 15),
+                        _MobileAboutLine(
+                          label: 'Perangkat',
+                          value: 'ESP32 • DHT22 • MQ-2',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFEDE3DC)),
+                    ),
+                    child: Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.logout_rounded,
+                          color: Colors.red,
+                        ),
+                        title: const Text(
+                          'Logout',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.red,
                           ),
-                          FilledButton(
-                            onPressed: () =>
-                                Navigator.pop(dialogContext, true),
-                            child: const Text('Logout'),
-                          ),
-                        ],
-                      ),
-                    );
+                        ),
+                        subtitle: const Text(
+                          'Keluar dari akun Fire Smart Alarm',
+                          style: TextStyle(fontSize: 10),
+                        ),
+                        onTap: () async {
+                          final shouldLogout = await showDialog<bool>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text('Logout'),
+                              content: const Text(
+                                'Apakah kamu yakin ingin keluar dari akun?',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogContext, false),
+                                  child: const Text('Batal'),
+                                ),
+                                FilledButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogContext, true),
+                                  child: const Text('Logout'),
+                                ),
+                              ],
+                            ),
+                          );
 
-                    if (shouldLogout == true) {
-                      await FirebaseAuth.instance.signOut();
-                    }
-                  },
-                ),
-              ),
-            ),
+                          if (shouldLogout == true) {
+                            await FirebaseAuth.instance.signOut();
+                          }
+                        },
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -340,27 +569,48 @@ class MobileSettingsScreen extends StatelessWidget {
 
 Widget _mobileSettingsLine(String label, String value, Color valueColor) => Row(
   children: [
-    Expanded(child: Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF887A73)))),
-    Text(value, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: valueColor)),
+    Expanded(
+      child: Text(
+        label,
+        style: const TextStyle(fontSize: 10, color: Color(0xFF887A73)),
+      ),
+    ),
+    Text(
+      value,
+      style: TextStyle(
+        fontSize: 10,
+        fontWeight: FontWeight.w700,
+        color: valueColor,
+      ),
+    ),
   ],
 );
 
 Widget _mobileHeartbeatRow(String deviceLabel, String documentId) {
-  final ref = FirebaseFirestore.instance.collection('alarm-control').doc(documentId);
+  final ref = FirebaseFirestore.instance
+      .collection('alarm-control')
+      .doc(documentId);
   return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
     stream: ref.snapshots(),
     builder: (context, snapshot) {
       final data = snapshot.data?.data() ?? <String, dynamic>{};
       final lastSeen = data['lastSeen'];
       final lastSeenDate = lastSeen is Timestamp ? lastSeen.toDate() : null;
-      final online = lastSeenDate != null &&
+      final online =
+          lastSeenDate != null &&
           DateTime.now().difference(lastSeenDate).inSeconds <= 30;
       final label = snapshot.hasError
           ? 'Gagal membaca'
           : lastSeenDate == null
-              ? 'Belum tersedia'
-              : online ? 'Online' : 'Offline';
-      final color = snapshot.hasError ? Colors.red : online ? const Color(0xFF3B9B70) : Colors.orange;
+          ? 'Belum tersedia'
+          : online
+          ? 'Online'
+          : 'Offline';
+      final color = snapshot.hasError
+          ? Colors.red
+          : online
+          ? const Color(0xFF3B9B70)
+          : Colors.orange;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -368,7 +618,10 @@ Widget _mobileHeartbeatRow(String deviceLabel, String documentId) {
           if (lastSeenDate != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text('Terakhir diperbarui ${_formatDateTime(lastSeenDate)}', style: const TextStyle(fontSize: 9, color: Color(0xFF887A73))),
+              child: Text(
+                'Terakhir diperbarui ${_formatDateTime(lastSeenDate)}',
+                style: const TextStyle(fontSize: 9, color: Color(0xFF887A73)),
+              ),
             ),
         ],
       );
@@ -384,8 +637,20 @@ class _MobileAboutLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Expanded(child: Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF887A73)))),
-      Text(value, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF35211E))),
+      Expanded(
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 10, color: Color(0xFF887A73)),
+        ),
+      ),
+      Text(
+        value,
+        style: const TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: Color(0xFF35211E),
+        ),
+      ),
     ],
   );
 }
@@ -467,7 +732,7 @@ Widget _desktopHistoryTable(List<Reading> readings) {
           constraints: BoxConstraints(minWidth: constraints.maxWidth),
           child: DataTable(
             columnSpacing: 18,
-            headingRowColor: WidgetStateProperty.all(Colors.white),
+            headingRowColor: WidgetStateProperty.all(const Color(0xFFFFF0EE)),
             headingTextStyle: const TextStyle(
               fontSize: 11,
               color: Colors.black87,
@@ -478,9 +743,10 @@ Widget _desktopHistoryTable(List<Reading> readings) {
             headingRowHeight: 38,
             columns: const [
               DataColumn(label: Text('Waktu')),
-              DataColumn(label: Text('Suhu (°C)')),
-              DataColumn(label: Text('Kelembapan (%)')),
-              DataColumn(label: Text('Asap (ppm)')),
+              DataColumn(label: Text('Area')),
+              DataColumn(label: Text('Temperature (°C)')),
+              DataColumn(label: Text('Humidity (%)')),
+              DataColumn(label: Text('Smoke')),
               DataColumn(label: Text('Status')),
             ],
             rows: readings.map((r) {
@@ -489,8 +755,21 @@ Widget _desktopHistoryTable(List<Reading> readings) {
               return DataRow(
                 cells: [
                   DataCell(Text(_formatDateTime(r.timestamp))),
-                  DataCell(Text(r.temperature.toStringAsFixed(1))),
-                  DataCell(Text(r.humidity.toStringAsFixed(1))),
+                  DataCell(
+                    Text(
+                      r.deviceId == 'ESP32_001'
+                          ? 'Area Depan'
+                          : r.deviceId == 'ESP32_002'
+                          ? 'Area Belakang'
+                          : 'Area lainnya',
+                    ),
+                  ),
+                  DataCell(
+                    Text(r.dhtValid ? r.temperature.toStringAsFixed(1) : '—'),
+                  ),
+                  DataCell(
+                    Text(r.dhtValid ? r.humidity.toStringAsFixed(1) : '—'),
+                  ),
                   DataCell(Text(r.smoke.toStringAsFixed(0))),
                   DataCell(
                     Container(
@@ -522,7 +801,9 @@ Widget _desktopHistoryTable(List<Reading> readings) {
 }
 
 class _AlarmControlCard extends StatefulWidget {
-  const _AlarmControlCard();
+  const _AlarmControlCard({this.friendlyNames = false});
+
+  final bool friendlyNames;
 
   @override
   State<_AlarmControlCard> createState() => _AlarmControlCardState();
@@ -535,8 +816,10 @@ class _AlarmControlCardState extends State<_AlarmControlCard> {
   String get _documentId =>
       _selectedDevice == 'ESP32_001' ? 'esp32-lab-01' : 'esp32-lab-02';
 
-  Future<void> _sendCommand(DocumentReference<Map<String, dynamic>> ref,
-      bool nextEnabled) async {
+  Future<void> _sendCommand(
+    DocumentReference<Map<String, dynamic>> ref,
+    bool nextEnabled,
+  ) async {
     if (_sending) return;
     setState(() => _sending = true);
     try {
@@ -547,9 +830,9 @@ class _AlarmControlCardState extends State<_AlarmControlCard> {
       }, SetOptions(merge: true));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Perintah gagal dikirim: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Perintah gagal dikirim: $e')));
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -573,23 +856,34 @@ class _AlarmControlCardState extends State<_AlarmControlCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Kontrol Alarm',
-              style: TextStyle(fontSize: MediaQuery.sizeOf(context).width < 900 ? 14 : 15, fontWeight: FontWeight.bold)),
+          Text(
+            'Kontrol Alarm',
+            style: TextStyle(
+              fontSize: MediaQuery.sizeOf(context).width < 900 ? 14 : 15,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             value: _selectedDevice,
-            style: TextStyle(fontSize: MediaQuery.sizeOf(context).width < 900 ? 14 : 12, color: const Color(0xFF352725)),
+            style: TextStyle(
+              fontSize: MediaQuery.sizeOf(context).width < 900 ? 14 : 12,
+              color: const Color(0xFF352725),
+            ),
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: 'Pilih perangkat',
-              labelStyle: TextStyle(fontSize: MediaQuery.sizeOf(context).width < 900 ? 14 : 12),
+              labelText: 'Pilih area',
+              labelStyle: TextStyle(
+                fontSize: MediaQuery.sizeOf(context).width < 900 ? 14 : 12,
+              ),
               isDense: true,
               border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10)),
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
-            items: const [
-              DropdownMenuItem(value: 'ESP32_001', child: Text('ESP32_001')),
-              DropdownMenuItem(value: 'ESP32_002', child: Text('ESP32_002')),
+            items: [
+              DropdownMenuItem(value: 'ESP32_001', child: Text(widget.friendlyNames ? 'Area Depan' : 'ESP32_001')),
+              DropdownMenuItem(value: 'ESP32_002', child: Text(widget.friendlyNames ? 'Area Belakang' : 'ESP32_002')),
             ],
             onChanged: (value) {
               if (value != null) setState(() => _selectedDevice = value);
@@ -600,98 +894,152 @@ class _AlarmControlCardState extends State<_AlarmControlCard> {
             stream: ref.snapshots(),
             builder: (context, snapshot) {
               if (snapshot.hasError) {
-                return Text('Gagal membaca kontrol: ${snapshot.error}',
-                    style: const TextStyle(color: Colors.red, fontSize: 12));
+                return Text(
+                  'Gagal membaca kontrol: ${snapshot.error}',
+                  style: const TextStyle(color: Colors.red, fontSize: 12),
+                );
               }
               if (!snapshot.hasData) {
                 return const Center(
-                    child: CircularProgressIndicator(color: _accent));
+                  child: CircularProgressIndicator(color: _accent),
+                );
               }
 
               final data = snapshot.data!.data() ?? <String, dynamic>{};
               final enabled = data['alarmEnabled'] as bool? ?? true;
-              final commandStatus = data['commandStatus'] as String? ?? 'unknown';
+              final commandStatus =
+                  data['commandStatus'] as String? ?? 'unknown';
               final buzzerStatus = data['buzzerStatus'] as bool?;
               final lastSeen = data['lastSeen'];
-              final lastSeenDate = lastSeen is Timestamp ? lastSeen.toDate() : null;
-              final online = lastSeenDate != null &&
+              final lastSeenDate = lastSeen is Timestamp
+                  ? lastSeen.toDate()
+                  : null;
+              final online =
+                  lastSeenDate != null &&
                   DateTime.now().difference(lastSeenDate).inSeconds <= 30;
 
               String feedbackText;
               Color feedbackColor;
               if (!online) {
-                feedbackText = 'ESP32 tidak merespons / belum mengirim heartbeat';
+                feedbackText = widget.friendlyNames
+                    ? 'Perangkat tidak merespons / belum mengirim sinyal.'
+                    : 'ESP32 tidak merespons / belum mengirim heartbeat';
                 feedbackColor = Colors.red;
-              } else if (commandStatus == 'pending' || commandStatus == 'received') {
+              } else if (commandStatus == 'pending' ||
+                  commandStatus == 'received') {
                 feedbackText = commandStatus == 'pending'
-                    ? 'Perintah terkirim, menunggu ESP32...'
-                    : 'ESP32 menerima perintah, sedang menerapkan...';
+                    ? (widget.friendlyNames ? 'Perintah terkirim, menunggu perangkat...' : 'Perintah terkirim, menunggu ESP32...')
+                    : (widget.friendlyNames ? 'Perangkat menerima perintah, sedang menerapkan...' : 'ESP32 menerima perintah, sedang menerapkan...');
                 feedbackColor = Colors.orange;
               } else if (commandStatus == 'success') {
                 feedbackText = enabled
-                    ? 'ESP32 mengonfirmasi pengaturan alarm ON'
-                    : 'ESP32 mengonfirmasi pengaturan alarm OFF';
+                    ? (widget.friendlyNames ? 'Perangkat mengonfirmasi alarm aktif' : 'ESP32 mengonfirmasi pengaturan alarm ON')
+                    : (widget.friendlyNames ? 'Perangkat mengonfirmasi alarm nonaktif' : 'ESP32 mengonfirmasi pengaturan alarm OFF');
                 feedbackColor = Colors.green;
               } else {
-                feedbackText = 'ESP32 online';
+                feedbackText = widget.friendlyNames ? 'Perangkat online' : 'ESP32 online';
                 feedbackColor = Colors.blueGrey;
               }
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(children: [
-                    Icon(enabled ? Icons.notifications_active : Icons.notifications_off,
-                        color: enabled ? _accent : Colors.red, size: 28),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(enabled ? 'Alarm diaktifkan' : 'Alarm dinonaktifkan',
-                              style: const TextStyle(fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 3),
-                          Text('Pengaturan buzzer saat kondisi Danger',
-                              style: const TextStyle(fontSize: 11, color: Colors.black54)),
-                        ],
+                  Row(
+                    children: [
+                      Icon(
+                        enabled
+                            ? Icons.notifications_active
+                            : Icons.notifications_off,
+                        color: enabled ? _accent : Colors.red,
+                        size: 28,
                       ),
-                    ),
-                  ]),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              enabled
+                                  ? 'Alarm diaktifkan'
+                                  : 'Alarm dinonaktifkan',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Pengaturan buzzer saat kondisi Danger',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.black54,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: _sending ? null : () => _sendCommand(ref, !enabled),
-                      icon: Icon(enabled ? Icons.notifications_off : Icons.notifications_active),
-                      label: Text(_sending
-                          ? 'Mengirim perintah...'
-                          : enabled ? 'Matikan Buzzer' : 'Aktifkan Buzzer'),
+                      onPressed: _sending
+                          ? null
+                          : () => _sendCommand(ref, !enabled),
+                      icon: Icon(
+                        enabled
+                            ? Icons.notifications_off
+                            : Icons.notifications_active,
+                      ),
+                      label: Text(
+                        _sending
+                            ? 'Mengirim perintah...'
+                            : enabled
+                            ? 'Matikan Buzzer'
+                            : 'Aktifkan Buzzer',
+                      ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _accent,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 11),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Icon(Icons.circle, size: 9, color: feedbackColor),
-                    const SizedBox(width: 7),
-                    Expanded(child: Text(feedbackText,
-                        style: TextStyle(fontSize: 11, color: feedbackColor))),
-                  ]),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.circle, size: 9, color: feedbackColor),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          feedbackText,
+                          style: TextStyle(fontSize: 11, color: feedbackColor),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 5),
                   Text(
                     buzzerStatus == null
                         ? 'Output buzzer: belum ada konfirmasi'
+                        : widget.friendlyNames
+                        ? 'Status buzzer: ${buzzerStatus ? "AKTIF" : "MATI"}'
                         : 'Output buzzer ESP32: ${buzzerStatus ? "AKTIF" : "MATI"}',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 5),
-                  Text('Dokumen: alarm-control/$_documentId',
-                      style: const TextStyle(fontSize: 9, color: Colors.black45)),
+                  if (!widget.friendlyNames)
+                    Text(
+                      'Dokumen: alarm-control/$_documentId',
+                      style: const TextStyle(fontSize: 9, color: Colors.black45),
+                    ),
                   const Text(
                     'Status Danger dan LED merah tetap mengikuti sensor meskipun buzzer dimatikan.',
                     style: TextStyle(fontSize: 9, color: Colors.red),
@@ -759,17 +1107,32 @@ class _HistoryScreenState extends State<HistoryScreen> {
               'Data sensor akan tampil setelah tersedia di Firebase.',
             );
           }
-          final deviceIds = allReadings
-              .map((reading) => reading.deviceId.trim().isEmpty ? 'Perangkat tanpa ID' : reading.deviceId.trim())
-              .toSet()
-              .toList()
-            ..sort();
-          final selectedDevice = _selectedHistoryDevice == 'Semua perangkat' || deviceIds.contains(_selectedHistoryDevice)
+          final deviceIds =
+              allReadings
+                  .map(
+                    (reading) => reading.deviceId.trim().isEmpty
+                        ? 'Perangkat tanpa ID'
+                        : reading.deviceId.trim(),
+                  )
+                  .toSet()
+                  .toList()
+                ..sort();
+          final selectedDevice =
+              _selectedHistoryDevice == 'Semua perangkat' ||
+                  deviceIds.contains(_selectedHistoryDevice)
               ? _selectedHistoryDevice
               : 'Semua perangkat';
           final filteredReadings = selectedDevice == 'Semua perangkat'
               ? allReadings
-              : allReadings.where((reading) => (reading.deviceId.trim().isEmpty ? 'Perangkat tanpa ID' : reading.deviceId.trim()) == selectedDevice).toList();
+              : allReadings
+                    .where(
+                      (reading) =>
+                          (reading.deviceId.trim().isEmpty
+                              ? 'Perangkat tanpa ID'
+                              : reading.deviceId.trim()) ==
+                          selectedDevice,
+                    )
+                    .toList();
           final readings = filteredReadings.take(_selectedCount).toList();
           final chartReadings = readings.reversed.toList();
           return SafeArea(
@@ -790,21 +1153,53 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       child: DropdownButtonFormField<String>(
                         value: selectedDevice,
                         isExpanded: true,
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF352725)),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF352725),
+                        ),
                         decoration: InputDecoration(
                           isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
                           filled: true,
                           fillColor: const Color(0xFFFFFBFA),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF9E5148))),
-                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF9E5148))),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(
+                              color: Color(0xFF9E5148),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(
+                              color: Color(0xFF9E5148),
+                            ),
+                          ),
                         ),
                         items: [
-                          const DropdownMenuItem(value: 'Semua perangkat', child: Text('Semua perangkat', style: TextStyle(fontSize: 12))),
-                          ...deviceIds.map((id) => DropdownMenuItem(value: id, child: Text(id, style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis))),
+                          const DropdownMenuItem(
+                            value: 'Semua perangkat',
+                            child: Text(
+                              'Semua perangkat',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          ...deviceIds.map(
+                            (id) => DropdownMenuItem(
+                              value: id,
+                              child: Text(
+                                id,
+                                style: const TextStyle(fontSize: 12),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
                         ],
                         onChanged: (value) {
-                          if (value != null) setState(() => _selectedHistoryDevice = value);
+                          if (value != null)
+                            setState(() => _selectedHistoryDevice = value);
                         },
                       ),
                     ),
@@ -902,13 +1297,13 @@ Widget _buildDeviceSummaryCard(Reading reading) {
   final Color statusColor = status == 'danger'
       ? Colors.red
       : status == 'warning'
-          ? Colors.orange
-          : Colors.green;
+      ? Colors.orange
+      : Colors.green;
   final String statusLabel = status == 'danger'
       ? 'DANGER'
       : status == 'warning'
-          ? 'WARNING'
-          : 'NORMAL';
+      ? 'WARNING'
+      : 'NORMAL';
 
   Widget metric(String label, String value, IconData icon) {
     return Expanded(
@@ -921,12 +1316,33 @@ Widget _buildDeviceSummaryCard(Reading reading) {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [Icon(icon, size: 15, color: _accent), const SizedBox(width: 5),
-              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: Colors.black54))) ]),
+            Row(
+              children: [
+                Icon(icon, size: 15, color: _accent),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: Colors.black54),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 5),
-            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
-              child: Text(value, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87))),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -943,32 +1359,69 @@ Widget _buildDeviceSummaryCard(Reading reading) {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(children: [
-          const Icon(Icons.memory, color: _accent, size: 20),
-          const SizedBox(width: 8),
-          Expanded(child: Text(reading.deviceId.isEmpty ? 'Perangkat tanpa ID' : reading.deviceId,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-            maxLines: 1, overflow: TextOverflow.ellipsis)),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(color: statusColor.withOpacity(0.13), borderRadius: BorderRadius.circular(20)),
-            child: Text(statusLabel, style: TextStyle(color: statusColor, fontWeight: FontWeight.bold, fontSize: 10)),
-          ),
-        ]),
+        Row(
+          children: [
+            const Icon(Icons.memory, color: _accent, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                reading.deviceId.isEmpty
+                    ? 'Perangkat tanpa ID'
+                    : reading.deviceId,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: statusColor.withOpacity(0.13),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                statusLabel,
+                style: TextStyle(
+                  color: statusColor,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 10,
+                ),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 12),
-        Row(children: [
-          metric('Suhu', '${reading.temperature.toStringAsFixed(1)} °C', Icons.thermostat),
-          const SizedBox(width: 8),
-          metric('Kelembapan', '${reading.humidity.toStringAsFixed(1)} %', Icons.water_drop),
-          const SizedBox(width: 8),
-          metric('Asap', reading.smoke.toStringAsFixed(0), Icons.cloud),
-        ]),
+        Row(
+          children: [
+            metric(
+              'Suhu',
+              '${reading.temperature.toStringAsFixed(1)} °C',
+              Icons.thermostat,
+            ),
+            const SizedBox(width: 8),
+            metric(
+              'Kelembapan',
+              '${reading.humidity.toStringAsFixed(1)} %',
+              Icons.water_drop,
+            ),
+            const SizedBox(width: 8),
+            metric('Asap', reading.smoke.toStringAsFixed(0), Icons.cloud),
+          ],
+        ),
         const SizedBox(height: 9),
-        Row(children: [
-          const Icon(Icons.access_time, size: 13, color: Colors.black45),
-          const SizedBox(width: 5),
-          Text('Update: ${_formatDateTime(reading.timestamp)}', style: const TextStyle(fontSize: 10, color: Colors.black54)),
-        ]),
+        Row(
+          children: [
+            const Icon(Icons.access_time, size: 13, color: Colors.black45),
+            const SizedBox(width: 5),
+            Text(
+              'Update: ${_formatDateTime(reading.timestamp)}',
+              style: const TextStyle(fontSize: 10, color: Colors.black54),
+            ),
+          ],
+        ),
       ],
     ),
   );
@@ -1234,7 +1687,6 @@ Widget _buildChartCard(List<Reading> readings, {required double height}) {
   );
 }
 
-
 class _MobileMetricPainter extends CustomPainter {
   _MobileMetricPainter(this.values, this.color);
   final List<double> values;
@@ -1242,21 +1694,44 @@ class _MobileMetricPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (values.length < 2 || size.isEmpty) return;
-    final min = values.reduce((a,b) => a < b ? a : b);
-    final max = values.reduce((a,b) => a > b ? a : b);
+    final min = values.reduce((a, b) => a < b ? a : b);
+    final max = values.reduce((a, b) => a > b ? a : b);
     final span = (max - min).abs() < 0.0001 ? 1.0 : max - min;
     final path = Path();
     for (var i = 0; i < values.length; i++) {
       final x = i * size.width / (values.length - 1);
-      final y = size.height - 8 - ((values[i] - min) / span) * (size.height - 16);
-      if (i == 0) { path.moveTo(x, y); } else { path.lineTo(x, y); }
+      final y =
+          size.height - 8 - ((values[i] - min) / span) * (size.height - 16);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
     }
-    final fill = Path.from(path)..lineTo(size.width, size.height)..lineTo(0, size.height)..close();
-    canvas.drawPath(fill, Paint()..color = color.withValues(alpha: .12)..style = PaintingStyle.fill);
-    canvas.drawPath(path, Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 2..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+    final fill = Path.from(path)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(
+      fill,
+      Paint()
+        ..color = color.withValues(alpha: .12)
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
   }
+
   @override
-  bool shouldRepaint(covariant _MobileMetricPainter old) => old.values != values || old.color != color;
+  bool shouldRepaint(covariant _MobileMetricPainter old) =>
+      old.values != values || old.color != color;
 }
 
 class _TemperatureChartPainter extends CustomPainter {

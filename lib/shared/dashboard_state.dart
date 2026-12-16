@@ -14,18 +14,35 @@ Future<void> _showCenteredSuccess(BuildContext context, String message) async {
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
         child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.check_circle_rounded, color: Color(0xFF2E9D62), size: 46),
-          const SizedBox(height: 12),
-          Text(message, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('OK')),
-        ],
-      ),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.check_circle_rounded,
+              color: Color(0xFF2E9D62),
+              size: 46,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
       ),
     ),
   );
+}
+
+class _WebAlert {
+  _WebAlert(this.reading);
+  final Reading reading;
+  bool read = false;
 }
 
 class DashboardScreen extends StatefulWidget {
@@ -37,14 +54,23 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen>
     with SingleTickerProviderStateMixin {
+  void _mobileSetState(VoidCallback fn) {
+    setState(fn);
+  }
 
-    void _mobileSetState(VoidCallback fn) {
-      setState(fn);
+  void _webSetState(VoidCallback fn) {
+    final previousTab = _desktopTab;
+    setState(fn);
+    if (previousTab != _desktopTab) {
+      if (_desktopTab == 1) {
+        _loadHistoryPage(reset: true);
+      }
+      if (_desktopTab == 2 || _desktopTab == 5) {
+        _loadReportData();
+      }
     }
+  }
 
-    void _webSetState(VoidCallback fn) {
-      setState(fn);
-    }
   late final AnimationController _mobilePulseController;
   late final Stream<List<Reading>> _latestReadingsStream;
 
@@ -72,7 +98,9 @@ class _DashboardScreenState extends State<DashboardScreen>
     )..repeat(reverse: true);
 
     // Beranda hanya mendengarkan satu dokumen terbaru per ESP32.
-    _latestReadingsStream = _repository.getLatestReadings();
+    _latestReadingsStream = (widget.webMode ?? kIsWeb)
+        ? _repository.getWebRecentReadings()
+        : _repository.getLatestReadings();
     _loadDashboardTrend();
   }
 
@@ -99,12 +127,15 @@ class _DashboardScreenState extends State<DashboardScreen>
     setState(() => _historyLoading = true);
     try {
       final page = await _repository.getReadingsPage(
-        pageSize: widget.webMode == true || kIsWeb ? _desktopHistoryCount : 20,
+        pageSize: widget.webMode == true || kIsWeb ? _webHistoryPageSize : 20,
         cursor: _historyCursor,
         deviceId: _selectedHistoryDevice,
       );
       if (!mounted || token != _historyRequestToken) return;
       setState(() {
+        if (widget.webMode ?? kIsWeb) {
+          _historyReadings.clear();
+        }
         _historyReadings.addAll(page.readings);
         _historyCursor = page.nextCursor;
         _historyHasMore = page.hasMore;
@@ -116,6 +147,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       setState(() {
         _historyLoading = false;
         _historyError = error;
+        debugPrint('HISTORY ERROR: $error');
       });
     }
   }
@@ -136,11 +168,13 @@ class _DashboardScreenState extends State<DashboardScreen>
           result = await _repository.getReadingsByDateRange(
             startDate: now.subtract(const Duration(days: 7)),
             endDate: now,
+            limitPerDevice: 100,
           );
         } else {
           result = await _repository.getReadingsByDateRange(
             startDate: range.start,
             endDate: range.end,
+            limitPerDevice: 100,
           );
         }
       } else {
@@ -148,15 +182,23 @@ class _DashboardScreenState extends State<DashboardScreen>
         final duration = _reportDateRange != null
             ? null
             : _mobileReportPeriod == '1 jam'
-                ? const Duration(hours: 1)
-                : _mobileReportPeriod == '7 hari'
-                    ? const Duration(days: 7)
-                    : const Duration(hours: 24);
+            ? const Duration(hours: 1)
+            : _mobileReportPeriod == '7 hari'
+            ? const Duration(days: 7)
+            : const Duration(hours: 24);
         final start = _reportDateRange != null
-            ? DateTime(_reportDateRange!.start.year, _reportDateRange!.start.month, _reportDateRange!.start.day)
+            ? DateTime(
+                _reportDateRange!.start.year,
+                _reportDateRange!.start.month,
+                _reportDateRange!.start.day,
+              )
             : now.subtract(duration!);
         final end = _reportDateRange != null
-            ? DateTime(_reportDateRange!.end.year, _reportDateRange!.end.month, _reportDateRange!.end.day + 1)
+            ? DateTime(
+                _reportDateRange!.end.year,
+                _reportDateRange!.end.month,
+                _reportDateRange!.end.day + 1,
+              )
             : now;
         result = await _repository.getReadingsByTimestampRange(
           startDateTime: start,
@@ -173,6 +215,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       setState(() {
         _reportLoading = false;
         _reportError = error;
+        debugPrint('REPORT ERROR: $error');
       });
     }
   }
@@ -186,9 +229,59 @@ class _DashboardScreenState extends State<DashboardScreen>
   final ReadingRepository _repository = ReadingRepository();
   int _mobileTab = 0;
   int _desktopTab = 0;
+  final List<_WebAlert> _webAlerts = [];
+  final Map<String, Reading> _webLastReading = {};
+  bool _webAlertInitialized = false;
+
+  void _observeWebAlerts(List<Reading> latest) {
+    final initial = !_webAlertInitialized;
+    _webAlertInitialized = true;
+    final freshAlerts = <Reading>[];
+    for (final r in latest) {
+      final previous = _webLastReading[r.deviceId];
+      if (previous != null && !r.timestamp.isAfter(previous.timestamp))
+        continue;
+      _webLastReading[r.deviceId] = r;
+      final status = r.status.toLowerCase();
+      final age = DateTime.now().difference(r.timestamp);
+      if (!initial &&
+          age >= Duration.zero &&
+          age <= const Duration(minutes: 5) &&
+          (status == 'warning' || status == 'danger') &&
+          previous?.status.toLowerCase() != status) {
+        _webAlerts.insert(0, _WebAlert(r));
+        freshAlerts.add(r);
+      }
+    }
+    if (_webAlerts.length > 50) _webAlerts.removeRange(50, _webAlerts.length);
+    if (freshAlerts.isNotEmpty)
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        for (final r in freshAlerts) {
+          final danger = r.status.toLowerCase() == 'danger';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: danger
+                  ? Colors.red.shade800
+                  : Colors.orange.shade900,
+              duration: const Duration(seconds: 8),
+              content: Text(
+                '${_webDeviceName(r.deviceId)}: ${danger ? 'Danger' : 'Warning'}. Periksa kondisi sesuai prosedur keselamatan.',
+              ),
+            ),
+          );
+        }
+      });
+  }
+
+  String _webChartDevice = 'ESP32_001';
+  int _webChartCount = 20;
   int _desktopHistoryCount = 20;
+  static const int _webHistoryPageSize = 15;
   DateTimeRange? _reportDateRange;
   String _reportStatus = 'Semua';
+  String _reportArea = 'Semua perangkat';
+  int _reportMetric = 0;
   String _selectedDetailDevice = 'Semua perangkat';
   String _selectedHistoryDevice = 'Semua perangkat';
   int _reportVisibleCount = 40;
@@ -201,7 +294,8 @@ class _DashboardScreenState extends State<DashboardScreen>
   String? _lastNotifiedDevice;
   Future<void> _pickReportDateRange() async {
     final now = DateTime.now();
-    final initialStart = _reportDateRange?.start ?? DateTime(now.year, now.month, now.day);
+    final initialStart =
+        _reportDateRange?.start ?? DateTime(now.year, now.month, now.day);
     DateTime visibleMonth = DateTime(initialStart.year, initialStart.month);
     DateTime? start = _reportDateRange?.start;
     DateTime? end = _reportDateRange?.end;
@@ -212,17 +306,33 @@ class _DashboardScreenState extends State<DashboardScreen>
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
           final firstDay = DateTime(visibleMonth.year, visibleMonth.month, 1);
-          final daysInMonth = DateUtils.getDaysInMonth(visibleMonth.year, visibleMonth.month);
+          final daysInMonth = DateUtils.getDaysInMonth(
+            visibleMonth.year,
+            visibleMonth.month,
+          );
           // Sunday-first calendar, matching the familiar desktop calendar layout.
           final leading = firstDay.weekday % 7;
           final cells = ((leading + daysInMonth + 6) ~/ 7) * 7;
           String format(DateTime d) => '${d.day}/${d.month}/${d.year}';
-          bool sameDay(DateTime? a, DateTime b) => a != null && a.year == b.year && a.month == b.month && a.day == b.day;
-          bool inRange(DateTime d) => start != null && end != null && !d.isBefore(DateUtils.dateOnly(start!)) && !d.isAfter(DateUtils.dateOnly(end!));
+          bool sameDay(DateTime? a, DateTime b) =>
+              a != null &&
+              a.year == b.year &&
+              a.month == b.month &&
+              a.day == b.day;
+          bool inRange(DateTime d) =>
+              start != null &&
+              end != null &&
+              !d.isBefore(DateUtils.dateOnly(start!)) &&
+              !d.isAfter(DateUtils.dateOnly(end!));
 
           return Dialog(
-            insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 24,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 350),
               child: Padding(
@@ -230,33 +340,107 @@ class _DashboardScreenState extends State<DashboardScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(children: [
-                      const Expanded(child: Text('Pilih periode laporan', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF352725)))),
-                      IconButton(tooltip: 'Tutup', onPressed: () => Navigator.pop(dialogContext), icon: const Icon(Icons.close_rounded, size: 20)),
-                    ]),
-                    Row(children: [
-                      IconButton(onPressed: () => setDialogState(() => visibleMonth = DateTime(visibleMonth.year, visibleMonth.month - 1)), icon: const Icon(Icons.chevron_left_rounded)),
-                      Expanded(child: Center(child: Text('${_monthName(visibleMonth.month)} ${visibleMonth.year}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)))),
-                      IconButton(onPressed: () => setDialogState(() => visibleMonth = DateTime(visibleMonth.year, visibleMonth.month + 1)), icon: const Icon(Icons.chevron_right_rounded)),
-                    ]),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Pilih periode laporan',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF352725),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Tutup',
+                          onPressed: () => Navigator.pop(dialogContext),
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        IconButton(
+                          onPressed: () => setDialogState(
+                            () => visibleMonth = DateTime(
+                              visibleMonth.year,
+                              visibleMonth.month - 1,
+                            ),
+                          ),
+                          icon: const Icon(Icons.chevron_left_rounded),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: Text(
+                              '${_monthName(visibleMonth.month)} ${visibleMonth.year}',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => setDialogState(
+                            () => visibleMonth = DateTime(
+                              visibleMonth.year,
+                              visibleMonth.month + 1,
+                            ),
+                          ),
+                          icon: const Icon(Icons.chevron_right_rounded),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 4),
-                    Row(children: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((d) => Expanded(child: Center(child: Text(d, style: const TextStyle(fontSize: 10, color: Colors.black54, fontWeight: FontWeight.w600))))).toList()),
+                    Row(
+                      children:
+                          ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
+                              .map(
+                                (d) => Expanded(
+                                  child: Center(
+                                    child: Text(
+                                      d,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        color: Colors.black54,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                    ),
                     const SizedBox(height: 6),
                     GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: cells,
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, mainAxisSpacing: 3, crossAxisSpacing: 3),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 7,
+                            mainAxisSpacing: 3,
+                            crossAxisSpacing: 3,
+                          ),
                       itemBuilder: (context, index) {
                         final day = index - leading + 1;
-                        if (day < 1 || day > daysInMonth) return const SizedBox.shrink();
-                        final date = DateTime(visibleMonth.year, visibleMonth.month, day);
-                        final selected = sameDay(start, date) || sameDay(end, date);
+                        if (day < 1 || day > daysInMonth)
+                          return const SizedBox.shrink();
+                        final date = DateTime(
+                          visibleMonth.year,
+                          visibleMonth.month,
+                          day,
+                        );
+                        final selected =
+                            sameDay(start, date) || sameDay(end, date);
                         final range = inRange(date);
                         return InkWell(
                           borderRadius: BorderRadius.circular(20),
                           onTap: () => setDialogState(() {
-                            if (start == null || end != null || date.isBefore(start!)) {
+                            if (start == null ||
+                                end != null ||
+                                date.isBefore(start!)) {
                               start = date;
                               end = null;
                             } else {
@@ -264,21 +448,82 @@ class _DashboardScreenState extends State<DashboardScreen>
                             }
                           }),
                           child: Container(
-                            decoration: BoxDecoration(color: selected ? _accent : range ? _cardColor : Colors.transparent, shape: BoxShape.circle),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? _accent
+                                  : range
+                                  ? _cardColor
+                                  : Colors.transparent,
+                              shape: BoxShape.circle,
+                            ),
                             alignment: Alignment.center,
-                            child: Text('$day', style: TextStyle(fontSize: 12, color: selected ? Colors.white : const Color(0xFF352725), fontWeight: selected ? FontWeight.w700 : FontWeight.normal)),
+                            child: Text(
+                              '$day',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: selected
+                                    ? Colors.white
+                                    : const Color(0xFF352725),
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.normal,
+                              ),
+                            ),
                           ),
                         );
                       },
                     ),
                     const SizedBox(height: 10),
-                    Align(alignment: Alignment.centerLeft, child: Text(start == null ? 'Pilih tanggal mulai' : end == null ? 'Mulai: ${format(start!)} · Pilih tanggal akhir' : '${format(start!)} – ${format(end!)}', style: const TextStyle(fontSize: 11, color: Colors.black54))),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        start == null
+                            ? 'Pilih tanggal mulai'
+                            : end == null
+                            ? 'Mulai: ${format(start!)} · Pilih tanggal akhir'
+                            : '${format(start!)} – ${format(end!)}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: 12),
-                    Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                      TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Batal', style: TextStyle(fontSize: 13))),
-                      const SizedBox(width: 6),
-                      FilledButton(onPressed: start != null && end != null ? () => Navigator.pop(dialogContext, DateTimeRange(start: DateUtils.dateOnly(start!), end: DateUtils.dateOnly(end!))) : null, style: FilledButton.styleFrom(backgroundColor: _accent, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)), child: const Text('Terapkan', style: TextStyle(fontSize: 13))),
-                    ]),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          child: const Text(
+                            'Batal',
+                            style: TextStyle(fontSize: 13),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton(
+                          onPressed: start != null && end != null
+                              ? () => Navigator.pop(
+                                  dialogContext,
+                                  DateTimeRange(
+                                    start: DateUtils.dateOnly(start!),
+                                    end: DateUtils.dateOnly(end!),
+                                  ),
+                                )
+                              : null,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _accent,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                          ),
+                          child: const Text(
+                            'Terapkan',
+                            style: TextStyle(fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -297,78 +542,154 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   String _monthName(int month) {
-    const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const months = [
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
+    ];
     return months[month - 1];
   }
 
   Widget _buildMobileOverview(List<Reading> deviceReadings) {
-    final danger = deviceReadings.where((r) => r.status.toLowerCase() == 'danger').length;
-    final warning = deviceReadings.where((r) => r.status.toLowerCase() == 'warning').length;
+    final danger = deviceReadings
+        .where((r) => r.status.toLowerCase() == 'danger')
+        .length;
+    final warning = deviceReadings
+        .where((r) => r.status.toLowerCase() == 'warning')
+        .length;
     final normal = deviceReadings.length - danger - warning;
     final Color stateColor = danger > 0
         ? const Color(0xFFC62828)
-        : warning > 0 ? const Color(0xFFE58A18) : const Color(0xFF21865D);
+        : warning > 0
+        ? const Color(0xFFE58A18)
+        : const Color(0xFF21865D);
     final String stateLabel = danger > 0
         ? 'Bahaya terdeteksi'
-        : warning > 0 ? 'Perlu perhatian' : 'Semua perangkat normal';
+        : warning > 0
+        ? 'Perlu perhatian'
+        : 'Semua perangkat normal';
 
     Widget countItem(String label, int value, Color color) => Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12)),
-        child: Column(children: [
-          Text('$value', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: color)),
-          const SizedBox(height: 3),
-          Text(label, textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11, color: Color(0xFF675A57))),
-        ]),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: const BorderRadius.all(Radius.circular(12)),
+        ),
+        child: Column(
+          children: [
+            Text(
+              '$value',
+              style: TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 11, color: Color(0xFF675A57)),
+            ),
+          ],
+        ),
       ),
     );
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white,
+      decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: const Color(0xFFEDE1DF)),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.035),
-            blurRadius: 12, offset: const Offset(0, 4))]),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Pemantauan Laboratorium',
-            style: TextStyle(fontSize: 13, color: Color(0xFF81716E), fontWeight: FontWeight.w600)),
-        const SizedBox(height: 8),
-        Row(children: [
-          Icon(danger > 0 ? Icons.warning_rounded : warning > 0
-              ? Icons.info_rounded : Icons.check_circle_rounded, color: stateColor, size: 23),
-          const SizedBox(width: 8),
-          Expanded(child: Text(stateLabel,
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: stateColor))),
-        ]),
-        const SizedBox(height: 14),
-        Row(children: [
-          countItem('Normal', normal, const Color(0xFF21865D)),
-          const SizedBox(width: 8),
-          countItem('Warning', warning, const Color(0xFFE58A18)),
-          const SizedBox(width: 8),
-          countItem('Danger', danger, const Color(0xFFC62828)),
-        ]),
-        const SizedBox(height: 10),
-        Text('${deviceReadings.length} perangkat terpantau • data diperbarui secara real-time',
-            style: const TextStyle(fontSize: 11, color: Color(0xFF81716E))),
-      ]),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.035),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Pemantauan Laboratorium',
+            style: TextStyle(
+              fontSize: 13,
+              color: Color(0xFF81716E),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(
+                danger > 0
+                    ? Icons.warning_rounded
+                    : warning > 0
+                    ? Icons.info_rounded
+                    : Icons.check_circle_rounded,
+                color: stateColor,
+                size: 23,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  stateLabel,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: stateColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              countItem('Normal', normal, const Color(0xFF21865D)),
+              const SizedBox(width: 8),
+              countItem('Warning', warning, const Color(0xFFE58A18)),
+              const SizedBox(width: 8),
+              countItem('Danger', danger, const Color(0xFFC62828)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '${deviceReadings.length} perangkat terpantau • data diperbarui secara real-time',
+            style: const TextStyle(fontSize: 11, color: Color(0xFF81716E)),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildLatestReadingsSection(List<Reading> deviceReadings) {
-    final deviceIds = deviceReadings
-        .map((reading) => reading.deviceId.trim().isEmpty
-            ? 'Perangkat tanpa ID'
-            : reading.deviceId.trim())
-        .toSet()
-        .toList()
-      ..sort();
+    final deviceIds =
+        deviceReadings
+            .map(
+              (reading) => reading.deviceId.trim().isEmpty
+                  ? 'Perangkat tanpa ID'
+                  : reading.deviceId.trim(),
+            )
+            .toSet()
+            .toList()
+          ..sort();
 
-    final selectedDevice = _selectedDetailDevice == 'Semua perangkat' ||
+    final selectedDevice =
+        _selectedDetailDevice == 'Semua perangkat' ||
             deviceIds.contains(_selectedDetailDevice)
         ? _selectedDetailDevice
         : 'Semua perangkat';
@@ -390,54 +711,96 @@ class _DashboardScreenState extends State<DashboardScreen>
             final narrow = constraints.maxWidth < 430;
             const heading = Text(
               'Detail Pembacaan Terbaru',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800,
-                  color: Color(0xFF352725)),
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF352725),
+              ),
             );
-            final filterFontSize = MediaQuery.sizeOf(context).width < 900 ? 14.0 : 12.0;
+            final filterFontSize = MediaQuery.sizeOf(context).width < 900
+                ? 14.0
+                : 12.0;
             final filter = DropdownButtonFormField<String>(
               value: selectedDevice,
               isExpanded: true,
               style: TextStyle(fontSize: filterFontSize, color: Colors.black87),
-              selectedItemBuilder: (context) => ['Semua perangkat', ...deviceIds]
-                  .map((id) => Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(id, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: filterFontSize, color: Colors.black87)),
-                  )).toList(),
+              selectedItemBuilder: (context) =>
+                  ['Semua perangkat', ...deviceIds]
+                      .map(
+                        (id) => Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            id,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: filterFontSize,
+                              color: Colors.black87,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
               decoration: InputDecoration(
                 labelText: 'Pilih perangkat',
                 labelStyle: TextStyle(fontSize: filterFontSize),
                 isDense: true,
                 filled: true,
                 fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE8DAD7))),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE8DAD7))),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 11,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: const BorderRadius.all(Radius.circular(12)),
+                  borderSide: const BorderSide(color: Color(0xFFE8DAD7)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: const BorderRadius.all(Radius.circular(12)),
+                  borderSide: const BorderSide(color: Color(0xFFE8DAD7)),
+                ),
               ),
               items: [
-                DropdownMenuItem(value: 'Semua perangkat',
-                    child: Text('Semua perangkat', style: TextStyle(fontSize: filterFontSize))),
-                ...deviceIds.map((id) => DropdownMenuItem(value: id,
-                    child: Text(id, style: TextStyle(fontSize: filterFontSize),
-                        overflow: TextOverflow.ellipsis))),
+                DropdownMenuItem(
+                  value: 'Semua perangkat',
+                  child: Text(
+                    'Semua perangkat',
+                    style: TextStyle(fontSize: filterFontSize),
+                  ),
+                ),
+                ...deviceIds.map(
+                  (id) => DropdownMenuItem(
+                    value: id,
+                    child: Text(
+                      id,
+                      style: TextStyle(fontSize: filterFontSize),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
               ],
               onChanged: (value) {
-                if (value != null) setState(() => _selectedDetailDevice = value);
+                if (value != null)
+                  setState(() => _selectedDetailDevice = value);
               },
             );
             if (narrow) {
-              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                heading, const SizedBox(height: 10),
-                SizedBox(width: double.infinity, child: filter),
-              ]);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  heading,
+                  const SizedBox(height: 10),
+                  SizedBox(width: double.infinity, child: filter),
+                ],
+              );
             }
-            return Row(children: [
-              const Expanded(child: heading),
-              const SizedBox(width: 12),
-              SizedBox(width: 200, child: filter),
-            ]);
+            return Row(
+              children: [
+                const Expanded(child: heading),
+                const SizedBox(width: 12),
+                SizedBox(width: 200, child: filter),
+              ],
+            );
           },
         ),
         const SizedBox(height: 12),
@@ -472,14 +835,28 @@ class _DashboardScreenState extends State<DashboardScreen>
                       const Icon(Icons.memory, color: _accent, size: 20),
                       const SizedBox(width: 7),
                       Expanded(
-                        child: Text(deviceId, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold,
-                              color: Colors.black87)),
+                        child: Text(
+                          deviceId,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        ),
                       ),
                       const Spacer(),
-                      Text(_formatDateTime(reading.timestamp),
-                        maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right,
-                        style: const TextStyle(fontSize: 10, color: Colors.black54)),
+                      Text(
+                        _formatDateTime(reading.timestamp),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: Colors.black54,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -491,39 +868,54 @@ class _DashboardScreenState extends State<DashboardScreen>
                       if (compact) {
                         return Column(
                           children: [
-                            Row(children: [
-                              Expanded(child: _buildSensorCard(
-                                icon: Icons.thermostat,
-                                title: 'Temperature',
-                                value: '${reading.temperature.toStringAsFixed(1)} °C',
-                              )),
-                              const SizedBox(width: 8),
-                              Expanded(child: _buildSensorCard(
-                                icon: Icons.water_drop,
-                                title: 'Humidity',
-                                value: '${reading.humidity.toStringAsFixed(1)} %',
-                              )),
-                            ]),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _buildSensorCard(
+                                    icon: Icons.thermostat,
+                                    title: 'Temperature',
+                                    value:
+                                        '${reading.temperature.toStringAsFixed(1)} °C',
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: _buildSensorCard(
+                                    icon: Icons.water_drop,
+                                    title: 'Humidity',
+                                    value:
+                                        '${reading.humidity.toStringAsFixed(1)} %',
+                                  ),
+                                ),
+                              ],
+                            ),
                             const SizedBox(height: 8),
                             _buildMq2Card(reading),
                           ],
                         );
                       }
-                      return Row(children: [
-                        Expanded(child: _buildSensorCard(
-                          icon: Icons.thermostat,
-                          title: 'Temperature',
-                          value: '${reading.temperature.toStringAsFixed(1)} °C',
-                        )),
-                        const SizedBox(width: 8),
-                        Expanded(child: _buildSensorCard(
-                          icon: Icons.water_drop,
-                          title: 'Humidity',
-                          value: '${reading.humidity.toStringAsFixed(1)} %',
-                        )),
-                        const SizedBox(width: 8),
-                        Expanded(child: _buildMq2Card(reading)),
-                      ]);
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: _buildSensorCard(
+                              icon: Icons.thermostat,
+                              title: 'Temperature',
+                              value:
+                                  '${reading.temperature.toStringAsFixed(1)} °C',
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _buildSensorCard(
+                              icon: Icons.water_drop,
+                              title: 'Humidity',
+                              value: '${reading.humidity.toStringAsFixed(1)} %',
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: _buildMq2Card(reading)),
+                        ],
+                      );
                     },
                   ),
                 ],
@@ -561,10 +953,22 @@ class _DashboardScreenState extends State<DashboardScreen>
                 if (i == 2) _loadReportData();
               },
               items: const [
-                BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'Beranda'),
-                BottomNavigationBarItem(icon: Icon(Icons.list_alt_rounded), label: 'Riwayat'),
-                BottomNavigationBarItem(icon: Icon(Icons.assessment_rounded), label: 'Laporan'),
-                BottomNavigationBarItem(icon: Icon(Icons.settings_rounded), label: 'Pengaturan'),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.home_rounded),
+                  label: 'Beranda',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.list_alt_rounded),
+                  label: 'Riwayat',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.assessment_rounded),
+                  label: 'Laporan',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.settings_rounded),
+                  label: 'Pengaturan',
+                ),
               ],
             ),
       body: StreamBuilder<List<Reading>>(
@@ -596,7 +1000,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                 embedded: true,
                 onBack: () => setState(() => _mobileTab = 0),
                 notificationsEnabled: _mobileNotificationsEnabled,
-                onNotificationsChanged: (enabled) => setState(() => _mobileNotificationsEnabled = enabled),
+                onNotificationsChanged: (enabled) =>
+                    setState(() => _mobileNotificationsEnabled = enabled),
               );
             }
             return _message(
@@ -607,9 +1012,9 @@ class _DashboardScreenState extends State<DashboardScreen>
           const historyDeviceIds = ['ESP32_001', 'ESP32_002'];
           final selectedHistoryDevice =
               _selectedHistoryDevice == 'Semua perangkat' ||
-                      historyDeviceIds.contains(_selectedHistoryDevice)
-                  ? _selectedHistoryDevice
-                  : 'Semua perangkat';
+                  historyDeviceIds.contains(_selectedHistoryDevice)
+              ? _selectedHistoryDevice
+              : 'Semua perangkat';
           final historyDeviceReadings = _historyReadings;
 
           // Ambil pembacaan terbaru untuk SETIAP ESP32 berdasarkan deviceId.
@@ -621,7 +1026,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ? 'Perangkat tanpa ID'
                 : reading.deviceId.trim();
             final previous = latestByDevice[id];
-            if (previous == null || reading.timestamp.isAfter(previous.timestamp)) {
+            if (previous == null ||
+                reading.timestamp.isAfter(previous.timestamp)) {
               latestByDevice[id] = reading;
             }
           }
@@ -630,7 +1036,9 @@ class _DashboardScreenState extends State<DashboardScreen>
           final latest = readings.first;
           final currentStatus = latest.status.toLowerCase();
 
-          if ((isWeb || _mobileNotificationsEnabled) && (currentStatus == 'warning' || currentStatus == 'danger')) {
+          if (isWeb) _observeWebAlerts(deviceReadings);
+          if ((!isWeb && _mobileNotificationsEnabled) &&
+              (currentStatus == 'warning' || currentStatus == 'danger')) {
             if (_lastNotifiedStatus != latest.status ||
                 _lastNotifiedDevice != latest.deviceId) {
               _lastNotifiedStatus = latest.status;
@@ -654,14 +1062,15 @@ class _DashboardScreenState extends State<DashboardScreen>
               ? _dashboardTrend
               : readings.reversed.toList();
           if (!isWeb) {
-            if (_mobileTab == 3) return MobileSettingsScreen(
+            if (_mobileTab == 3)
+              return MobileSettingsScreen(
                 embedded: true,
                 onBack: () => setState(() => _mobileTab = 0),
                 notificationsEnabled: _mobileNotificationsEnabled,
-                onNotificationsChanged: (enabled) => setState(() => _mobileNotificationsEnabled = enabled),
+                onNotificationsChanged: (enabled) =>
+                    setState(() => _mobileNotificationsEnabled = enabled),
               );
             return this._buildMobileHomeScreen(deviceReadings);
-
           }
           return _buildWebDashboard(
             readings: readings,
@@ -676,10 +1085,7 @@ class _DashboardScreenState extends State<DashboardScreen>
               setState(() => _selectedHistoryDevice = value);
               _loadHistoryPage(reset: true);
             },
-            onHistoryCountChanged: (value) {
-              setState(() => _desktopHistoryCount = value);
-              _loadHistoryPage(reset: true);
-            },
+
             reportLoading: _reportLoading,
             trend: trend,
             latest: latest,
@@ -687,6 +1093,290 @@ class _DashboardScreenState extends State<DashboardScreen>
             selectedHistoryDevice: selectedHistoryDevice,
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildStickyReportFilter() {
+    final filtered = _reportReadings.where((reading) {
+      final areaMatches =
+          _reportArea == 'Semua perangkat' || reading.deviceId == _reportArea;
+      final statusMatches =
+          _reportStatus == 'Semua' ||
+          reading.status.toLowerCase() == _reportStatus.toLowerCase();
+      final range = _reportDateRange;
+      final dateMatches =
+          range == null ||
+          (!reading.timestamp.isBefore(
+                DateTime(range.start.year, range.start.month, range.start.day),
+              ) &&
+              reading.timestamp.isBefore(
+                DateTime(range.end.year, range.end.month, range.end.day + 1),
+              ));
+      return areaMatches && statusMatches && dateMatches;
+    }).toList();
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1400),
+        child: SizedBox(
+          width: double.infinity,
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFF0E2DF)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x0D6D332D),
+                  blurRadius: 18,
+                  offset: Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(
+                        color: _cardColor,
+                        borderRadius: const BorderRadius.all(Radius.circular(12)),
+                      ),
+                      child: const Icon(
+                        Icons.tune_rounded,
+                        color: _accent,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Filter laporan',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF352725),
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Sesuaikan periode dan status sensor',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (MediaQuery.sizeOf(context).width >= 900)
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: filtered.isEmpty || _reportLoading
+                                ? null
+                                : () => _showPdfExportOptions(filtered),
+                            icon: const Icon(Icons.picture_as_pdf_rounded),
+                            label: const Text('Ekspor PDF'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _accent,
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                          FilledButton.icon(
+                            onPressed: filtered.isEmpty || _reportLoading
+                                ? null
+                                : () => _showCsvExportOptions(filtered),
+                            icon: const Icon(Icons.table_view_rounded),
+                            label: const Text('Ekspor Excel'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _accent,
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 200,
+                      child: DropdownButtonFormField<String>(
+                        value: _reportArea,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Area',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'Semua perangkat',
+                            child: Text('Semua Area'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'ESP32_001',
+                            child: Text('Area Depan'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'ESP32_002',
+                            child: Text('Area Belakang'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null)
+                            setState(() {
+                              _reportArea = v;
+                              _reportVisibleCount = 40;
+                            });
+                        },
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _pickReportDateRange,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _accent,
+                        side: const BorderSide(color: Color(0xFFE3C9C4)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 15,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.calendar_month_rounded, size: 19),
+                      label: Text(
+                        _reportDateRange == null
+                            ? 'Semua tanggal'
+                            : '${_dateOnly(_reportDateRange!.start)} – ${_dateOnly(_reportDateRange!.end)}',
+                      ),
+                    ),
+                    SizedBox(
+                      width: 200,
+                      height: 50,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _reportStatus,
+                        isExpanded: true,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFF352725),
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          labelText: 'Status sensor',
+                          labelStyle: const TextStyle(
+                            fontSize: 12,
+                            color: _accent,
+                          ),
+                          prefixIcon: const Icon(
+                            Icons.sensors_rounded,
+                            color: _accent,
+                            size: 18,
+                          ),
+                          filled: true,
+                          fillColor: const Color(0xFFFFFBFA),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE3C9C4),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE3C9C4),
+                            ),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'Semua',
+                            child: Text('Semua status'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'Normal',
+                            child: Text('Normal'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'Warning',
+                            child: Text('Warning'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'Danger',
+                            child: Text('Danger'),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() {
+                              _reportStatus = value;
+                              _reportVisibleCount = 40;
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => setState(() {
+                        _reportDateRange = null;
+                        _reportArea = 'Semua perangkat';
+                        _reportStatus = 'Semua';
+                        _reportVisibleCount = 40;
+                      }),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF675A57),
+                        side: const BorderSide(color: Color(0xFFE8DEDC)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 13,
+                        ),
+                        textStyle: const TextStyle(fontSize: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.restart_alt_rounded, size: 19),
+                      label: const Text('Reset'),
+                    ),
+                    if (MediaQuery.sizeOf(context).width < 900) ...[
+                      FilledButton.icon(
+                        onPressed: filtered.isEmpty || _reportLoading
+                            ? null
+                            : () => _showPdfExportOptions(filtered),
+                        icon: const Icon(Icons.picture_as_pdf_rounded),
+                        label: const Text('Ekspor PDF'),
+                      ),
+                      FilledButton.icon(
+                        onPressed: filtered.isEmpty || _reportLoading
+                            ? null
+                            : () => _showCsvExportOptions(filtered),
+                        icon: const Icon(Icons.table_view_rounded),
+                        label: const Text('Ekspor Excel'),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -752,159 +1442,281 @@ class _DashboardScreenState extends State<DashboardScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Laporan Monitoring Sensor',
-                    style: TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+            if (!(widget.webMode == true || kIsWeb)) ...[
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Laporan Monitoring Sensor',
+                      style: TextStyle(
+                        fontSize: 23,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            const Text(
-              'Ringkasan dan riwayat pembacaan sensor berdasarkan periode dan status.',
-              style: TextStyle(color: Colors.black54, fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFF0E2DF)),
-                boxShadow: const [
-                  BoxShadow(color: Color(0x0D6D332D), blurRadius: 18, offset: Offset(0, 5)),
                 ],
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    Container(
-                      padding: const EdgeInsets.all(9),
-                      decoration: BoxDecoration(color: _cardColor, borderRadius: BorderRadius.circular(12)),
-                      child: const Icon(Icons.tune_rounded, color: _accent, size: 20),
+              const SizedBox(height: 5),
+              const Text(
+                'Ringkasan dan riwayat pembacaan sensor berdasarkan periode dan status.',
+                style: TextStyle(color: Colors.black54, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xFFF0E2DF)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x0D6D332D),
+                      blurRadius: 18,
+                      offset: Offset(0, 5),
                     ),
-                    const SizedBox(width: 10),
-                    const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Filter laporan', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF352725))),
-                      SizedBox(height: 2),
-                      Text('Sesuaikan periode dan status sensor', style: TextStyle(fontSize: 11, color: Colors.black54)),
-                    ])),
-                    if (!isMobile)
-                      FilledButton.icon(
-                        onPressed: filtered.isEmpty ? null : () => _showPdfExportOptions(filtered),
-                        icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
-                        label: const Text('Ekspor PDF'),
-                        style: FilledButton.styleFrom(backgroundColor: _accent, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13), textStyle: const TextStyle(fontSize: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                      ),
-                    if (!isMobile)
-                      FilledButton.icon(
-                        onPressed: filtered.isEmpty ? null : () => _showCsvExportOptions(filtered),
-                        icon: const Icon(Icons.table_view_rounded, size: 18),
-                        label: const Text('Ekspor Excel'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _accent,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: _cardColor,
+                            borderRadius: const BorderRadius.all(Radius.circular(12)),
+                          ),
+                          child: const Icon(
+                            Icons.tune_rounded,
+                            color: _accent,
+                            size: 20,
+                          ),
                         ),
-                      ),
-                  ]),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 10,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                  OutlinedButton.icon(
-                    onPressed: _pickReportDateRange,
-                    style: OutlinedButton.styleFrom(foregroundColor: _accent, side: const BorderSide(color: Color(0xFFE3C9C4)), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                    icon: const Icon(Icons.calendar_month_rounded, size: 19),
-                    label: Text(
-                      _reportDateRange == null
-                          ? 'Semua tanggal'
-                          : '${_dateOnly(_reportDateRange!.start)} – ${_dateOnly(_reportDateRange!.end)}',
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Filter laporan',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF352725),
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Sesuaikan periode dan status sensor',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.black54,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (!isMobile)
+                          FilledButton.icon(
+                            onPressed: filtered.isEmpty
+                                ? null
+                                : () => _showPdfExportOptions(filtered),
+                            icon: const Icon(
+                              Icons.picture_as_pdf_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Ekspor PDF'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _accent,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 13,
+                              ),
+                              textStyle: const TextStyle(fontSize: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: const BorderRadius.all(Radius.circular(12)),
+                              ),
+                            ),
+                          ),
+                        if (!isMobile)
+                          FilledButton.icon(
+                            onPressed: filtered.isEmpty
+                                ? null
+                                : () => _showCsvExportOptions(filtered),
+                            icon: const Icon(
+                              Icons.table_view_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Ekspor Excel'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _accent,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 13,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: const BorderRadius.all(Radius.circular(12)),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-                  if (isMobile)
-                    FilledButton.icon(
-                      onPressed: filtered.isEmpty ? null : () => _showPdfExportOptions(filtered),
-                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
-                      label: const Text('Ekspor PDF'),
-                      style: FilledButton.styleFrom(backgroundColor: _accent, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15), textStyle: const TextStyle(fontSize: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                    ),
-                  SizedBox(
-                    width: 200,
-                    height: 50,
-                    child: DropdownButtonFormField<String>(
-                      initialValue: _reportStatus,
-                      isExpanded: true,
-                      style: const TextStyle(fontSize: 14, color: Color(0xFF352725)),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        labelText: 'Status sensor',
-                        labelStyle: const TextStyle(fontSize: 12, color: _accent),
-                        prefixIcon: const Icon(Icons.sensors_rounded, color: _accent, size: 18),
-                        filled: true,
-                        fillColor: const Color(0xFFFFFBFA),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE3C9C4))),
-                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE3C9C4))),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'Semua',
-                          child: Text('Semua status'),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _pickReportDateRange,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _accent,
+                            side: const BorderSide(color: Color(0xFFE3C9C4)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 15,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: const BorderRadius.all(Radius.circular(12)),
+                            ),
+                          ),
+                          icon: const Icon(
+                            Icons.calendar_month_rounded,
+                            size: 19,
+                          ),
+                          label: Text(
+                            _reportDateRange == null
+                                ? 'Semua tanggal'
+                                : '${_dateOnly(_reportDateRange!.start)} – ${_dateOnly(_reportDateRange!.end)}',
+                          ),
                         ),
-                        DropdownMenuItem(
-                          value: 'Normal',
-                          child: Text('Normal'),
+                        if (isMobile)
+                          FilledButton.icon(
+                            onPressed: filtered.isEmpty
+                                ? null
+                                : () => _showPdfExportOptions(filtered),
+                            icon: const Icon(
+                              Icons.picture_as_pdf_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Ekspor PDF'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _accent,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 15,
+                              ),
+                              textStyle: const TextStyle(fontSize: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: const BorderRadius.all(Radius.circular(12)),
+                              ),
+                            ),
+                          ),
+                        SizedBox(
+                          width: 200,
+                          height: 50,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _reportStatus,
+                            isExpanded: true,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: Color(0xFF352725),
+                            ),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              labelText: 'Status sensor',
+                              labelStyle: const TextStyle(
+                                fontSize: 12,
+                                color: _accent,
+                              ),
+                              prefixIcon: const Icon(
+                                Icons.sensors_rounded,
+                                color: _accent,
+                                size: 18,
+                              ),
+                              filled: true,
+                              fillColor: const Color(0xFFFFFBFA),
+                              border: OutlineInputBorder(
+                                borderRadius: const BorderRadius.all(Radius.circular(12)),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFFE3C9C4),
+                                ),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: const BorderRadius.all(Radius.circular(12)),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFFE3C9C4),
+                                ),
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'Semua',
+                                child: Text('Semua status'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'Normal',
+                                child: Text('Normal'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'Warning',
+                                child: Text('Warning'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'Danger',
+                                child: Text('Danger'),
+                              ),
+                            ],
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() {
+                                  _reportStatus = value;
+                                  _reportVisibleCount = 40;
+                                });
+                              }
+                            },
+                          ),
                         ),
-                        DropdownMenuItem(
-                          value: 'Warning',
-                          child: Text('Warning'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'Danger',
-                          child: Text('Danger'),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            setState(() {
+                              _reportDateRange = null;
+                              _reportStatus = 'Semua';
+                              _reportVisibleCount = 40;
+                            });
+                            _loadReportData();
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF675A57),
+                            side: const BorderSide(color: Color(0xFFE8DEDC)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 13,
+                            ),
+                            textStyle: const TextStyle(fontSize: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: const BorderRadius.all(Radius.circular(12)),
+                            ),
+                          ),
+                          icon: const Icon(Icons.restart_alt_rounded, size: 19),
+                          label: const Text('Reset'),
                         ),
                       ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() {
-                            _reportStatus = value;
-                            _reportVisibleCount = 40;
-                          });
-                        }
-                      },
                     ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _reportDateRange = null;
-                        _reportStatus = 'Semua';
-                        _reportVisibleCount = 40;
-                      });
-                      _loadReportData();
-                    },
-                    style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF675A57), side: const BorderSide(color: Color(0xFFE8DEDC)), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13), textStyle: const TextStyle(fontSize: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                    icon: const Icon(Icons.restart_alt_rounded, size: 19),
-                    label: const Text('Reset'),
-                  ),
-                ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
+            ],
             LayoutBuilder(
               builder: (context, constraints) {
                 final columns = constraints.maxWidth >= 1000
@@ -1089,8 +1901,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                     Center(
                       child: OutlinedButton.icon(
                         onPressed: () => setState(() {
-                          _reportVisibleCount =
-                              (_reportVisibleCount + 40).clamp(0, filtered.length);
+                          _reportVisibleCount = (_reportVisibleCount + 40)
+                              .clamp(0, filtered.length);
                         }),
                         icon: const Icon(Icons.expand_more_rounded),
                         label: Text(
@@ -1108,8 +1920,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                 Center(
                   child: OutlinedButton.icon(
                     onPressed: () => setState(() {
-                      _reportVisibleCount =
-                          (_reportVisibleCount + 40).clamp(0, filtered.length);
+                      _reportVisibleCount = (_reportVisibleCount + 40).clamp(
+                        0,
+                        filtered.length,
+                      );
                     }),
                     icon: const Icon(Icons.expand_more_rounded),
                     label: Text(
@@ -1134,7 +1948,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: const BorderRadius.all(Radius.circular(12)),
         border: Border.all(color: const Color(0xFFE8DEDC)),
       ),
       child: Column(
@@ -1152,7 +1966,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(8),
@@ -1170,11 +1987,23 @@ class _DashboardScreenState extends State<DashboardScreen>
             style: const TextStyle(fontSize: 12, color: Colors.black54),
           ),
           const Divider(height: 18),
-          _reportDataRow('Suhu', '${reading.temperature.toStringAsFixed(1)} °C', Icons.thermostat),
+          _reportDataRow(
+            'Suhu',
+            '${reading.temperature.toStringAsFixed(1)} °C',
+            Icons.thermostat,
+          ),
           const SizedBox(height: 8),
-          _reportDataRow('Kelembapan', '${reading.humidity.toStringAsFixed(1)} %', Icons.water_drop),
+          _reportDataRow(
+            'Kelembapan',
+            '${reading.humidity.toStringAsFixed(1)} %',
+            Icons.water_drop,
+          ),
           const SizedBox(height: 8),
-          _reportDataRow('Asap', '${reading.smoke.toStringAsFixed(0)} ppm', Icons.air),
+          _reportDataRow(
+            'Asap',
+            '${reading.smoke.toStringAsFixed(0)} ppm',
+            Icons.air,
+          ),
         ],
       ),
     );
@@ -1185,7 +2014,10 @@ class _DashboardScreenState extends State<DashboardScreen>
       Icon(icon, size: 17, color: _accent),
       const SizedBox(width: 8),
       Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
-      Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+      Text(
+        value,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
     ],
   );
 
@@ -1326,59 +2158,74 @@ class _DashboardScreenState extends State<DashboardScreen>
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Kembali',
-                    onPressed: () => Navigator.pop(dialogContext),
-                    icon: const Icon(Icons.arrow_back_rounded, color: _accent),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                  ),
-                ],
-              ),
-              const Divider(color: Color(0xFFEDE1DF)),
-              const SizedBox(height: 5),
-              Text(description, style: const TextStyle(fontSize: 12, color: Colors.black54)),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  onPrint();
-                },
-                icon: const Icon(Icons.print_rounded),
-                label: Text(printLabel),
-                style: FilledButton.styleFrom(
-                  backgroundColor: _accent,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 13),
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Kembali',
+                      onPressed: () => Navigator.pop(dialogContext),
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: _accent,
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 9),
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  onSave();
-                },
-                icon: const Icon(Icons.save_alt_rounded),
-                label: Text(saveLabel),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _accent,
-                  side: const BorderSide(color: Color(0xFFE6D2CE)),
-                  padding: const EdgeInsets.symmetric(vertical: 13),
+                const Divider(color: Color(0xFFEDE1DF)),
+                const SizedBox(height: 5),
+                Text(
+                  description,
+                  style: const TextStyle(fontSize: 12, color: Colors.black54),
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                    onPrint();
+                  },
+                  icon: const Icon(Icons.print_rounded),
+                  label: Text(printLabel),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _accent,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                ),
+                const SizedBox(height: 9),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                    onSave();
+                  },
+                  icon: const Icon(Icons.save_alt_rounded),
+                  label: Text(saveLabel),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _accent,
+                    side: const BorderSide(color: Color(0xFFE6D2CE)),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1408,22 +2255,32 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   List<List<String>> _reportCsvRows(List<Reading> readings) => [
-    ['Waktu', 'Perangkat', 'Status', 'Suhu (°C)', 'Kelembapan (%)', 'Asap (ppm)'],
-    ...readings.map((r) => [
-      _formatDateTime(r.timestamp),
-      r.deviceId,
-      _statusLabel(r.status.toUpperCase()),
-      r.temperature.toStringAsFixed(1),
-      r.humidity.toStringAsFixed(1),
-      r.smoke.toStringAsFixed(0),
-    ]),
+    [
+      'Waktu',
+      'Perangkat',
+      'Status',
+      'Suhu (°C)',
+      'Kelembapan (%)',
+      'Asap (ppm)',
+    ],
+    ...readings.map(
+      (r) => [
+        _formatDateTime(r.timestamp),
+        r.deviceId,
+        _statusLabel(r.status.toUpperCase()),
+        r.temperature.toStringAsFixed(1),
+        r.humidity.toStringAsFixed(1),
+        r.smoke.toStringAsFixed(0),
+      ],
+    ),
   ];
 
   String _reportCsvContent(List<Reading> readings) {
     String cell(String value) => '"${value.replaceAll('"', '""')}"';
-    return '\uFEFF' + _reportCsvRows(readings)
-        .map((row) => row.map(cell).join(','))
-        .join('\r\n');
+    return '\uFEFF' +
+        _reportCsvRows(readings)
+            .map((row) => row.map(cell).join(','))
+            .join('\r\n');
   }
 
   Future<void> _saveCsvReport(List<Reading> readings) async {
@@ -1452,7 +2309,9 @@ class _DashboardScreenState extends State<DashboardScreen>
     // pengguna memilih lokasi penyimpanan terlebih dahulu. Pencetakan
     // dilakukan dari aplikasi spreadsheet yang terbuka.
     final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}${Platform.pathSeparator}Laporan_Fire_Smart_Alarm.csv');
+    final file = File(
+      '${directory.path}${Platform.pathSeparator}Laporan_Fire_Smart_Alarm.csv',
+    );
     await file.writeAsBytes(
       Uint8List.fromList(utf8.encode(_reportCsvContent(readings))),
       flush: true,
@@ -1461,7 +2320,11 @@ class _DashboardScreenState extends State<DashboardScreen>
     if (!mounted) return;
     if (result.type != ResultType.done) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tidak ada aplikasi spreadsheet untuk membuka laporan. Silakan instal Excel atau aplikasi spreadsheet.')),
+        const SnackBar(
+          content: Text(
+            'Tidak ada aplikasi spreadsheet untuk membuka laporan. Silakan instal Excel atau aplikasi spreadsheet.',
+          ),
+        ),
       );
     }
   }
@@ -1532,31 +2395,56 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Future<void> _saveReportPdf(List<Reading> readings) async {
     final pdf = pw.Document();
-    final normal = readings.where((r) => r.status.toLowerCase() == 'normal').length;
-    final warning = readings.where((r) => r.status.toLowerCase() == 'warning').length;
-    final danger = readings.where((r) => r.status.toLowerCase() == 'danger').length;
+    final normal = readings
+        .where((r) => r.status.toLowerCase() == 'normal')
+        .length;
+    final warning = readings
+        .where((r) => r.status.toLowerCase() == 'warning')
+        .length;
+    final danger = readings
+        .where((r) => r.status.toLowerCase() == 'danger')
+        .length;
     pdf.addPage(
       pw.MultiPage(
         build: (context) => [
-          pw.Text('Laporan Monitoring Sensor Fire Smart Alarm',
-              style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+          pw.Text(
+            'Laporan Monitoring Sensor Fire Smart Alarm',
+            style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
+          ),
           pw.SizedBox(height: 6),
           pw.Text('Tanggal ekspor: ${_formatDateTime(DateTime.now())}'),
-          pw.Text('Periode: ${_reportDateRange == null ? 'Semua tanggal' : '${_dateOnly(_reportDateRange!.start)} - ${_dateOnly(_reportDateRange!.end)}'}'),
+          pw.Text(
+            'Periode: ${_reportDateRange == null ? 'Semua tanggal' : '${_dateOnly(_reportDateRange!.start)} - ${_dateOnly(_reportDateRange!.end)}'}',
+          ),
           pw.Text('Filter status: $_reportStatus'),
           pw.SizedBox(height: 12),
-          pw.Text('Ringkasan: ${readings.length} data | Normal: $normal | Warning: $warning | Danger: $danger'),
+          pw.Text(
+            'Ringkasan: ${readings.length} data | Normal: $normal | Warning: $warning | Danger: $danger',
+          ),
           pw.SizedBox(height: 14),
           pw.TableHelper.fromTextArray(
-            headers: ['Waktu', 'Suhu (°C)', 'Kelembapan (%)', 'Asap (ppm)', 'Status'],
-            data: readings.map((r) => [
-              _formatDateTime(r.timestamp),
-              r.temperature.toStringAsFixed(1),
-              r.humidity.toStringAsFixed(1),
-              r.smoke.toStringAsFixed(1),
-              _statusLabel(r.status.toUpperCase()),
-            ]).toList(),
-            headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
+            headers: [
+              'Waktu',
+              'Suhu (°C)',
+              'Kelembapan (%)',
+              'Asap (ppm)',
+              'Status',
+            ],
+            data: readings
+                .map(
+                  (r) => [
+                    _formatDateTime(r.timestamp),
+                    r.temperature.toStringAsFixed(1),
+                    r.humidity.toStringAsFixed(1),
+                    r.smoke.toStringAsFixed(1),
+                    _statusLabel(r.status.toUpperCase()),
+                  ],
+                )
+                .toList(),
+            headerStyle: pw.TextStyle(
+              fontWeight: pw.FontWeight.bold,
+              fontSize: 9,
+            ),
             cellStyle: const pw.TextStyle(fontSize: 8),
             cellAlignment: pw.Alignment.centerLeft,
           ),
