@@ -811,6 +811,40 @@ class _AlarmControlCardState extends State<_AlarmControlCard> {
   String get _documentId =>
       _selectedDevice == 'ESP32_001' ? 'esp32-lab-01' : 'esp32-lab-02';
 
+  Future<void> _confirmAndSendCommand(
+    DocumentReference<Map<String, dynamic>> ref,
+    bool nextEnabled,
+  ) async {
+    final action = nextEnabled ? 'mengaktifkan' : 'mematikan';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Konfirmasi Aksi'),
+        content: Text(
+          'Apakah kamu yakin ingin $action buzzer alarm pada perangkat $_selectedDevice?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _accent,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Yakin'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      await _sendCommand(ref, nextEnabled);
+    }
+  }
+
   Future<void> _sendCommand(
     DocumentReference<Map<String, dynamic>> ref,
     bool nextEnabled,
@@ -979,7 +1013,7 @@ class _AlarmControlCardState extends State<_AlarmControlCard> {
                     child: ElevatedButton.icon(
                       onPressed: _sending
                           ? null
-                          : () => _sendCommand(ref, !enabled),
+                          : () => _confirmAndSendCommand(ref, !enabled),
                       icon: Icon(
                         enabled
                             ? Icons.notifications_off
