@@ -317,7 +317,7 @@ extension _DashboardWebUi on _DashboardScreenState {
         child: ListView(
           children: [
             const Padding(
-              padding: EdgeInsets.fromLTRB(20, 22, 12, 30),
+              padding: EdgeInsets.fromLTRB(20, 22, 12, 16),
               child: Row(
                 children: [
                   Icon(
@@ -338,6 +338,10 @@ extension _DashboardWebUi on _DashboardScreenState {
                   ),
                 ],
               ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(12, 0, 12, 18),
+              child: _WebCurrentUserCard(),
             ),
             _sideItem(Icons.dashboard, 'Dashboard', _desktopTab == 0, () {
               if (closeMenu != null) closeMenu();
@@ -377,9 +381,22 @@ extension _DashboardWebUi on _DashboardScreenState {
               final shouldLogout = await showDialog<bool>(
                 context: context,
                 builder: (dialogContext) => AlertDialog(
-                  title: const Text('Logout'),
-                  content: const Text(
-                    'Apakah kamu yakin ingin keluar dari akun?',
+                  backgroundColor: const Color(0xFFFFF0EE),
+                  title: const Text('Yakin keluar?'),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        FirebaseAuth.instance.currentUser?.email ??
+                            'Akun pengguna',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text('Peran: Pengguna'),
+                      const SizedBox(height: 16),
+                      const Text('Kamu akan keluar dari akun ini.'),
+                    ],
                   ),
                   actions: [
                     TextButton(
@@ -388,7 +405,11 @@ extension _DashboardWebUi on _DashboardScreenState {
                     ),
                     FilledButton(
                       onPressed: () => Navigator.pop(dialogContext, true),
-                      child: const Text('Logout'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF9E342F),
+                        foregroundColor: Colors.white,
+                      ),
+                      child: const Text('Keluar'),
                     ),
                   ],
                 ),
@@ -1541,4 +1562,61 @@ class _WebFreshnessBuilderState extends State<_WebFreshnessBuilder> {
     initialData: DateTime.now(),
     builder: (context, snapshot) => widget.builder(DateTime.now()),
   );
+}
+
+// Identitas akun dari Firebase Authentication untuk sidebar web.
+class _WebCurrentUserCard extends StatelessWidget {
+  const _WebCurrentUserCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final email = FirebaseAuth.instance.currentUser?.email ?? 'Pengguna';
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 15,
+            backgroundColor: Colors.white.withValues(alpha: 0.20),
+            child: const Icon(
+              Icons.person_outline,
+              color: Colors.white,
+              size: 18,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Tooltip(
+                  message: email,
+                  child: Text(
+                    email,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Peran: Pengguna',
+                  style: TextStyle(color: Colors.white70, fontSize: 10),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
