@@ -196,6 +196,7 @@ class ReadingRepository {
     int pageSize = 20,
     ReadingHistoryCursor? cursor,
     String? deviceId,
+    bool newestFirst = true,
   }) async {
     if (pageSize < 1) {
       throw ArgumentError(
@@ -231,28 +232,47 @@ class ReadingRepository {
       );
     }
 
-    query = query
-        .orderBy('timestamp', descending: true)
-        .limit(pageSize);
+    // Gunakan index timestamp DESC yang sudah tersedia untuk kedua mode.
+    // Mode Terlama mengambil bagian paling akhir dari query DESC
+    // menggunakan limitToLast, lalu membalik hasil di aplikasi.
+    query = query.orderBy('timestamp', descending: true);
 
-    if (cursor != null) {
-      query = query.startAfterDocument(
-        cursor.lastDocument,
+    if (newestFirst) {
+      if (cursor != null) {
+        query = query.startAfterDocument(cursor.lastDocument);
+      }
+
+      final snapshot = await query.limit(pageSize).get();
+      final readings = snapshot.docs.map(_convertDocument).toList();
+      final hasMore = snapshot.docs.length == pageSize;
+
+      return ReadingHistoryPage(
+        readings: readings,
+        nextCursor: hasMore && snapshot.docs.isNotEmpty
+            ? ReadingHistoryCursor(snapshot.docs.last)
+            : null,
       );
     }
 
-    final snapshot = await query.get();
-
+    // Query tetap DESC agar memakai composite index yang sudah aktif.
+    // limitToLast mengambil data paling lama; hasil dibalik agar ASC.
+    if (cursor != null) {
+      query = query.endBeforeDocument(cursor.lastDocument);
+    }
+    final snapshot = await query.limitToLast(pageSize).get();
     final readings = snapshot.docs
         .map(_convertDocument)
+        .toList()
+        .reversed
         .toList();
-
     final hasMore = snapshot.docs.length == pageSize;
 
     return ReadingHistoryPage(
       readings: readings,
+      // Dalam hasil DESC, dokumen pertama adalah batas untuk halaman
+      // yang lebih lama berikutnya.
       nextCursor: hasMore && snapshot.docs.isNotEmpty
-          ? ReadingHistoryCursor(snapshot.docs.last)
+          ? ReadingHistoryCursor(snapshot.docs.first)
           : null,
     );
   }

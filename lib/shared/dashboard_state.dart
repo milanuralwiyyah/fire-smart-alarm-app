@@ -81,6 +81,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   bool _historyLoading = false;
   Object? _historyError;
   int _historyRequestToken = 0;
+  bool _historyNewestFirst = true;
 
   List<Reading> _reportReadings = <Reading>[];
   bool _reportLoading = false;
@@ -130,6 +131,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         pageSize: widget.webMode == true || kIsWeb ? _webHistoryPageSize : 20,
         cursor: _historyCursor,
         deviceId: _selectedHistoryDevice,
+        newestFirst: (widget.webMode ?? kIsWeb) ? _historyNewestFirst : true,
       );
       if (!mounted || token != _historyRequestToken) return;
       setState(() {
@@ -1078,11 +1080,18 @@ class _DashboardScreenState extends State<DashboardScreen>
             historyDeviceReadings: historyDeviceReadings,
             reportReadings: _reportReadings,
             historyLoading: _historyLoading,
+            historyError: _historyError,
             historyHasMore: _historyHasMore,
             onLoadMoreHistory: () => _loadHistoryPage(),
             onResetHistory: () => _loadHistoryPage(reset: true),
             onHistoryDeviceChanged: (value) {
               setState(() => _selectedHistoryDevice = value);
+              _loadHistoryPage(reset: true);
+            },
+            historyNewestFirst: _historyNewestFirst,
+            onHistorySortChanged: (newestFirst) {
+              if (_historyNewestFirst == newestFirst) return;
+              setState(() => _historyNewestFirst = newestFirst);
               _loadHistoryPage(reset: true);
             },
 

@@ -300,10 +300,13 @@ extension _DashboardWebUi on _DashboardScreenState {
     required List<Reading> historyDeviceReadings,
     required List<Reading> reportReadings,
     required bool historyLoading,
+    required Object? historyError,
     required bool historyHasMore,
     required VoidCallback onLoadMoreHistory,
     required VoidCallback onResetHistory,
     required ValueChanged<String> onHistoryDeviceChanged,
+    required bool historyNewestFirst,
+    required ValueChanged<bool> onHistorySortChanged,
     required bool reportLoading,
     required List<Reading> trend,
     required Reading latest,
@@ -645,6 +648,84 @@ extension _DashboardWebUi on _DashboardScreenState {
 'Daftar Riwayat Sensor (15 data per halaman)',
 ),
 const SizedBox(height: 8),
+Align(
+  alignment: Alignment.centerRight,
+  child: PopupMenuButton<bool>(
+  enabled: !historyLoading,
+  tooltip: 'Urutkan riwayat sensor',
+  onSelected: onHistorySortChanged,
+  itemBuilder: (context) => [
+    PopupMenuItem<bool>(
+      value: true,
+      child: Row(
+        children: [
+          Icon(
+            Icons.arrow_downward_rounded,
+            size: 18,
+            color: historyNewestFirst ? _accent : Colors.black54,
+          ),
+          const SizedBox(width: 10),
+          const Text('Terbaru'),
+          const Spacer(),
+          if (historyNewestFirst)
+            const Icon(Icons.check_rounded, size: 18, color: _accent),
+        ],
+      ),
+    ),
+    PopupMenuItem<bool>(
+      value: false,
+      child: Row(
+        children: [
+          Icon(
+            Icons.arrow_upward_rounded,
+            size: 18,
+            color: !historyNewestFirst ? _accent : Colors.black54,
+          ),
+          const SizedBox(width: 10),
+          const Text('Terlama'),
+          const Spacer(),
+          if (!historyNewestFirst)
+            const Icon(Icons.check_rounded, size: 18, color: _accent),
+        ],
+      ),
+    ),
+  ],
+  child: Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: const Color(0xFFE3C9C4)),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.swap_vert_rounded, size: 18, color: _accent),
+        SizedBox(width: 7),
+        Text('Sort', style: TextStyle(color: _accent, fontSize: 14)),
+        SizedBox(width: 5),
+        Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: _accent),
+      ],
+    ),
+  ),
+  ),
+),
+const SizedBox(height: 8),
+if (historyError != null)
+  Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: 8),
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF0EE),
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: const Color(0xFFE8C7C1)),
+    ),
+    child: Text(
+      'Riwayat gagal dimuat: $historyError',
+      style: const TextStyle(color: Color(0xFF9E342F), fontSize: 12),
+    ),
+  ),
 _desktopHistoryTable(
   historyDeviceReadings
       .take(_DashboardScreenState._webHistoryPageSize)
