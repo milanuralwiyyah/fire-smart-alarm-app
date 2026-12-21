@@ -23,14 +23,11 @@ import 'services/background_service.dart';
 // ============================================
 
 @pragma('vm:entry-point')
-Future<void> firebaseMessagingBackgroundHandler(
-    RemoteMessage message) async {
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   debugPrint('================================');
   debugPrint('FCM BACKGROUND DITERIMA');
@@ -50,9 +47,7 @@ Future<void> firebaseMessagingBackgroundHandler(
   }
 
   // Mengambil status dari data FCM.
-  final status = (message.data['status'] ?? '')
-      .toString()
-      .toLowerCase();
+  final status = (message.data['status'] ?? '').toString().toLowerCase();
 
   if (status.isEmpty) {
     debugPrint('Status tidak ditemukan pada pesan FCM.');
@@ -71,18 +66,12 @@ Future<void> firebaseMessagingBackgroundHandler(
       temperature: double.tryParse(
         message.data['temperature']?.toString() ?? '',
       ),
-      smoke: double.tryParse(
-        message.data['smoke']?.toString() ?? '',
-      ),
+      smoke: double.tryParse(message.data['smoke']?.toString() ?? ''),
     );
 
-    debugPrint(
-      'Notifikasi background berhasil diproses.',
-    );
+    debugPrint('Notifikasi background berhasil diproses.');
   } catch (e, stackTrace) {
-    debugPrint(
-      'Gagal menampilkan notifikasi background: $e',
-    );
+    debugPrint('Gagal menampilkan notifikasi background: $e');
     debugPrint('$stackTrace');
   }
 }
@@ -95,45 +84,46 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Inisialisasi Firebase.
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Meminta izin notifikasi pada web dan mobile saat aplikasi pertama dibuka.
   // Pada web, browser akan menampilkan dialog izin jika belum pernah dipilih.
-  await NotificationService.initialize();
+  try {
+    await NotificationService.initialize();
+  } catch (e) {
+    if (!kIsWeb) {
+      rethrow;
+    }
+    debugPrint('Inisialisasi notifikasi web gagal: $e');
+  }
 
   if (!kIsWeb) {
     // Registrasi handler FCM background.
     // Harus dilakukan sebelum runApp().
-    FirebaseMessaging.onBackgroundMessage(
-      firebaseMessagingBackgroundHandler,
-    );
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
     // Mendengarkan notifikasi ketika aplikasi terbuka.
     NotificationService.listenToForegroundMessages();
 
     // Berlangganan FCM ketika pengguna login.
-  // Berhenti berlangganan ketika pengguna logout.
-  FirebaseAuth.instance.authStateChanges().listen((user) async {
-  try {
-    if (user != null) {
-      await NotificationService.subscribeToAlarmTopic();
-      debugPrint('Berhasil berlangganan notifikasi Fire Smart Alarm.');
-    } else {
-      await NotificationService.unsubscribeFromAlarmTopic();
-      debugPrint('Berhenti berlangganan notifikasi Fire Smart Alarm.');
-    }
-  } catch (e) {
-    debugPrint('Gagal mengatur langganan notifikasi: $e');
-  }
-  });
-
+    // Berhenti berlangganan ketika pengguna logout.
+    FirebaseAuth.instance.authStateChanges().listen((user) async {
+      try {
+        if (user != null) {
+          await NotificationService.subscribeToAlarmTopic();
+          debugPrint('Berhasil berlangganan notifikasi Fire Smart Alarm.');
+        } else {
+          await NotificationService.unsubscribeFromAlarmTopic();
+          debugPrint('Berhenti berlangganan notifikasi Fire Smart Alarm.');
+        }
+      } catch (e) {
+        debugPrint('Gagal mengatur langganan notifikasi: $e');
+      }
+    });
   }
 
   // Konfigurasi background service Android.
-  if (!kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.android) {
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     await initializeBackgroundService();
   }
 
@@ -153,9 +143,7 @@ class FireSmartAlarmApp extends StatelessWidget {
       title: 'Fire Smart Alarm',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.red,
-        ),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.red),
         useMaterial3: true,
       ),
       home: const AuthGate(),
@@ -176,12 +164,9 @@ class AuthGate extends StatelessWidget {
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
         // Menunggu status autentikasi.
-        if (snapshot.connectionState ==
-            ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(),
-            ),
+            body: Center(child: CircularProgressIndicator()),
           );
         }
 
@@ -205,12 +190,10 @@ class AuthenticatedDashboard extends StatefulWidget {
   const AuthenticatedDashboard({super.key});
 
   @override
-  State<AuthenticatedDashboard> createState() =>
-      _AuthenticatedDashboardState();
+  State<AuthenticatedDashboard> createState() => _AuthenticatedDashboardState();
 }
 
-class _AuthenticatedDashboardState
-    extends State<AuthenticatedDashboard> {
+class _AuthenticatedDashboardState extends State<AuthenticatedDashboard> {
   @override
   void initState() {
     super.initState();
@@ -220,8 +203,7 @@ class _AuthenticatedDashboardState
 
   // Menjalankan background service Android.
   Future<void> _startBackgroundService() async {
-    if (kIsWeb ||
-        defaultTargetPlatform != TargetPlatform.android) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return;
     }
 
@@ -233,25 +215,17 @@ class _AuthenticatedDashboardState
       if (!isRunning) {
         service.startService();
 
-        debugPrint(
-          'Background Service berhasil dimulai.',
-        );
+        debugPrint('Background Service berhasil dimulai.');
       } else {
-        debugPrint(
-          'Background Service sudah berjalan.',
-        );
+        debugPrint('Background Service sudah berjalan.');
       }
     } catch (e) {
-      debugPrint(
-        'Gagal menjalankan Background Service: $e',
-      );
+      debugPrint('Gagal menjalankan Background Service: $e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return kIsWeb
-        ? const WebDashboardScreen()
-        : const MobileDashboardScreen();
+    return kIsWeb ? const WebDashboardScreen() : const MobileDashboardScreen();
   }
 }

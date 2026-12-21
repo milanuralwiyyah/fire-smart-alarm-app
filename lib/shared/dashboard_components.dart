@@ -108,8 +108,16 @@ class _ThresholdSettingsCardState extends State<_ThresholdSettingsCard> {
               ),
             ),
             items: [
-              DropdownMenuItem(value: 'ESP32_001', child: Text(widget.friendlyNames ? 'Area Depan' : 'ESP32_001')),
-              DropdownMenuItem(value: 'ESP32_002', child: Text(widget.friendlyNames ? 'Area Belakang' : 'ESP32_002')),
+              DropdownMenuItem(
+                value: 'ESP32_001',
+                child: Text(widget.friendlyNames ? 'Area Depan' : 'ESP32_001'),
+              ),
+              DropdownMenuItem(
+                value: 'ESP32_002',
+                child: Text(
+                  widget.friendlyNames ? 'Area Belakang' : 'ESP32_002',
+                ),
+              ),
             ],
             onChanged: (value) {
               if (value != null) setState(() => _selectedDevice = value);
@@ -731,6 +739,7 @@ Widget _desktopHistoryTable(List<Reading> readings) {
         child: ConstrainedBox(
           constraints: BoxConstraints(minWidth: constraints.maxWidth),
           child: DataTable(
+            showCheckboxColumn: false,
             columnSpacing: 18,
             headingRowColor: WidgetStateProperty.all(const Color(0xFFFFF0EE)),
             headingTextStyle: const TextStyle(
@@ -753,6 +762,7 @@ Widget _desktopHistoryTable(List<Reading> readings) {
               final status = r.status.toUpperCase();
               final color = _statusColor(status);
               return DataRow(
+                onSelectChanged: (_) => _openReadingDetail(context, r),
                 cells: [
                   DataCell(Text(_formatDateTime(r.timestamp))),
                   DataCell(
@@ -793,6 +803,127 @@ Widget _desktopHistoryTable(List<Reading> readings) {
                 ],
               );
             }).toList(),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void _openReadingDetail(BuildContext context, Reading r) {
+  final status = r.status.toUpperCase();
+  final color = _statusColor(status);
+
+  final area = r.deviceId == 'ESP32_001'
+      ? 'Area Depan'
+      : r.deviceId == 'ESP32_002'
+      ? 'Area Belakang'
+      : 'Area lainnya';
+
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (context) => Scaffold(
+        backgroundColor: const Color(0xFFFAF5F5),
+        appBar: AppBar(
+          title: const Text('Detail Riwayat Sensor'),
+          backgroundColor: const Color(0xFF94332C),
+          foregroundColor: Colors.white,
+        ),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 750),
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Card(
+                  color: Colors.white,
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      children: [
+                        Icon(Icons.sensors, size: 48, color: color),
+                        const SizedBox(height: 12),
+                        Text(
+                          area,
+                          style: const TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(r.deviceId),
+                        const SizedBox(height: 16),
+                        Chip(
+                          label: Text(
+                            _statusLabel(status),
+                            style: TextStyle(
+                              color: color,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          backgroundColor: color.withValues(alpha: 0.14),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(_formatDateTime(r.timestamp)),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Informasi Pembacaan Sensor',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  color: Colors.white,
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(
+                          Icons.thermostat,
+                          color: Colors.red,
+                        ),
+                        title: const Text('Suhu'),
+                        trailing: Text(
+                          r.dhtValid
+                              ? '${r.temperature.toStringAsFixed(1)} °C'
+                              : 'Tidak tersedia',
+                        ),
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(
+                          Icons.water_drop,
+                          color: Colors.blue,
+                        ),
+                        title: const Text('Kelembapan'),
+                        trailing: Text(
+                          r.dhtValid
+                              ? '${r.humidity.toStringAsFixed(1)}%'
+                              : 'Tidak tersedia',
+                        ),
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(Icons.air, color: Colors.orange),
+                        title: const Text('Indikasi Asap/Gas'),
+                        trailing: Text(r.smoke.toStringAsFixed(0)),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF94332C),
+                    padding: const EdgeInsets.all(16),
+                  ),
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.arrow_back),
+                  label: const Text('Kembali ke Riwayat'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -882,8 +1013,16 @@ class _AlarmControlCardState extends State<_AlarmControlCard> {
               ),
             ),
             items: [
-              DropdownMenuItem(value: 'ESP32_001', child: Text(widget.friendlyNames ? 'Area Depan' : 'ESP32_001')),
-              DropdownMenuItem(value: 'ESP32_002', child: Text(widget.friendlyNames ? 'Area Belakang' : 'ESP32_002')),
+              DropdownMenuItem(
+                value: 'ESP32_001',
+                child: Text(widget.friendlyNames ? 'Area Depan' : 'ESP32_001'),
+              ),
+              DropdownMenuItem(
+                value: 'ESP32_002',
+                child: Text(
+                  widget.friendlyNames ? 'Area Belakang' : 'ESP32_002',
+                ),
+              ),
             ],
             onChanged: (value) {
               if (value != null) setState(() => _selectedDevice = value);
@@ -928,16 +1067,26 @@ class _AlarmControlCardState extends State<_AlarmControlCard> {
               } else if (commandStatus == 'pending' ||
                   commandStatus == 'received') {
                 feedbackText = commandStatus == 'pending'
-                    ? (widget.friendlyNames ? 'Perintah terkirim, menunggu perangkat...' : 'Perintah terkirim, menunggu ESP32...')
-                    : (widget.friendlyNames ? 'Perangkat menerima perintah, sedang menerapkan...' : 'ESP32 menerima perintah, sedang menerapkan...');
+                    ? (widget.friendlyNames
+                          ? 'Perintah terkirim, menunggu perangkat...'
+                          : 'Perintah terkirim, menunggu ESP32...')
+                    : (widget.friendlyNames
+                          ? 'Perangkat menerima perintah, sedang menerapkan...'
+                          : 'ESP32 menerima perintah, sedang menerapkan...');
                 feedbackColor = Colors.orange;
               } else if (commandStatus == 'success') {
                 feedbackText = enabled
-                    ? (widget.friendlyNames ? 'Perangkat mengonfirmasi alarm aktif' : 'ESP32 mengonfirmasi pengaturan alarm ON')
-                    : (widget.friendlyNames ? 'Perangkat mengonfirmasi alarm nonaktif' : 'ESP32 mengonfirmasi pengaturan alarm OFF');
+                    ? (widget.friendlyNames
+                          ? 'Perangkat mengonfirmasi alarm aktif'
+                          : 'ESP32 mengonfirmasi pengaturan alarm ON')
+                    : (widget.friendlyNames
+                          ? 'Perangkat mengonfirmasi alarm nonaktif'
+                          : 'ESP32 mengonfirmasi pengaturan alarm OFF');
                 feedbackColor = Colors.green;
               } else {
-                feedbackText = widget.friendlyNames ? 'Perangkat online' : 'ESP32 online';
+                feedbackText = widget.friendlyNames
+                    ? 'Perangkat online'
+                    : 'ESP32 online';
                 feedbackColor = Colors.blueGrey;
               }
 
@@ -1038,7 +1187,10 @@ class _AlarmControlCardState extends State<_AlarmControlCard> {
                   if (!widget.friendlyNames)
                     Text(
                       'Dokumen: alarm-control/$_documentId',
-                      style: const TextStyle(fontSize: 9, color: Colors.black45),
+                      style: const TextStyle(
+                        fontSize: 9,
+                        color: Colors.black45,
+                      ),
                     ),
                   const Text(
                     'Status Danger dan LED merah tetap mengikuti sensor meskipun buzzer dimatikan.',
